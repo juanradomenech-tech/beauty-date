@@ -2,7 +2,7 @@
 -- Necesita la extensión pg_net (Database → Extensions) y dos valores guardados en Vault (Project Settings → Vault):
 --   bd_functions_url   = https://<proyecto>.supabase.co/functions/v1/avisos
 --   bd_webhook_secret  = el mismo valor que el secreto WEBHOOK_SECRET de la función
-create extension if not exists pg_net;
+do $$ begin create extension if not exists pg_net; exception when others then raise notice 'pg_net no disponible (solo en pruebas locales)'; end $$;
 
 create or replace function public._call_avisos() returns trigger
 language plpgsql security definer set search_path = public, vault, net as $$
