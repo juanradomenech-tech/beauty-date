@@ -25,6 +25,7 @@ function useMine() {
 export function ClientLayout() {
   const loc = useLocation();
   const { notices } = useMine();
+  const { isAdmin } = useSession();
   const unread = notices.some((n) => !n.read_at);
   const flow = ['/servicios', '/hora', '/resumen'].includes(loc.pathname);
   return (
@@ -41,6 +42,7 @@ export function ClientLayout() {
           <NavLink to="/" end><Icon n="home" />Inicio</NavLink>
           <NavLink to="/servicios"><Icon n="scissors" />Reservar</NavLink>
           <NavLink to="/citas"><Icon n="cal" />Mis citas</NavLink>
+          {isAdmin && <NavLink to="/panel"><Icon n="panel" />Panel</NavLink>}
           <NavLink to="/cuenta"><Icon n="user" />Cuenta</NavLink>
         </nav>
       )}
