@@ -8,5 +8,6 @@
 - iPhone: Capacitor (`capacitor.config.ts`, `ios/`), `com.juanradomenech.beautydate`, solo iPhone. `npm run build:app` → `dist-app` → `npx cap sync ios`.
   TestFlight con `.github/workflows/ios.yml` (a mano o commit con [ios]) y `ios/fastlane/Fastfile` (match, rama certificados-ios de personal-finance-pro-codigo, como PH).
   Avisos: `src/lib/native.ts` (push, .ics con la hoja de compartir); la función `avisos` manda push (APNs) y, si no hay iPhone registrado, SMS.
+- App Store Connect: «Beauty Date H&G» (id 6847127063; «Beauty Date» estaba cogido; bajo el icono pone «Beauty Date»), SKU `beautydate-ios`, español de España. Se publica con la cuenta de desarrollador de Juanra. TestFlight: grupo interno «Juanra» (distribución automática) con juanra.domenech@gmail.com y marketing@juanradomenech.com. Primera compilación 1.0 (4) subida el 14-12-2026.
 - Supabase: proyecto `okeaxhmypdevwqpyrrnn` (Frankfurt). Las migraciones se aplican con el conector de Supabase (apply_migration) y además se guardan en `supabase/migrations/`.
   Ojo: Supabase da por defecto permisos a anon/authenticated sobre lo nuevo; cada migración los quita y da solo los necesarios.
