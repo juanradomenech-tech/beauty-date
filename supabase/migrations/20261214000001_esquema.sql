@@ -561,6 +561,9 @@ alter table public.appointments         enable row level security;
 alter table public.appointment_services enable row level security;
 alter table public.notifications        enable row level security;
 
+-- Supabase da por defecto todos los permisos a anon y authenticated sobre lo nuevo: se quitan y se dan solo los necesarios
+revoke all on all tables in schema public from anon, authenticated;
+revoke all on all sequences in schema public from anon, authenticated;
 grant usage on schema public to anon, authenticated;
 
 grant select on public.salons to anon, authenticated;
@@ -618,8 +621,8 @@ grant select on public.notifications to authenticated;
 create policy "avisos: los míos o los de mi peluquería" on public.notifications for select
   using ((audience = 'client' and user_id = auth.uid()) or (audience = 'salon' and is_salon_admin(salon_id)));
 
--- Funciones: ninguna para anónimos; las internas (_…) para nadie
-revoke execute on all functions in schema public from public, anon;
+-- Funciones: ninguna para anónimos; las internas (_…, queue_reminders, handle_new_user) para nadie
+revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function public.available_slots(uuid, uuid[], date, int, uuid), public.book_appointment(uuid, uuid[], timestamptz, text),
   public.reschedule_appointment(uuid, uuid[], timestamptz, text), public.cancel_appointment(uuid), public.accept_change(uuid),
   public.mark_notifications_read(), public.salon_mark_read(uuid), public.delete_my_account(),

@@ -10,10 +10,14 @@ TMP=$(mktemp -d)
 trap '"$PGBIN/pg_ctl" -D "$TMP/data" stop >/dev/null; rm -rf "$TMP"' EXIT
 P="psql -h $TMP -p 54331 -U postgres -d postgres -v ON_ERROR_STOP=1 -q"
 $P -f "$DIR/tests/local_auth_stub.sql"
+# Como en Supabase: todo lo nuevo de «public» da permisos a anon y authenticated (la migración los quita)
+$P -c "alter default privileges in schema public grant all on tables to anon, authenticated; alter default privileges in schema public grant execute on functions to anon, authenticated;"
 $P -f "$DIR/migrations/20261214000001_esquema.sql"
 # Supabase trae Vault y pg_net; en local basta una tabla vacía (sin configurar = no se llama a la función)
 $P -c "create schema if not exists vault; create table if not exists vault.decrypted_secrets (name text, decrypted_secret text);"
 $P -f "$DIR/migrations/20261214000003_avisos_sms.sql"
+$P -f "$DIR/migrations/20261214000004_permisos_por_defecto.sql"
+$P -f "$DIR/migrations/20261214000006_ajustes_seguridad.sql"
 $P -f "$DIR/seed/hg.sql"
 $P -f "$DIR/tests/reglas_test.sql"
 # Dos clientas reservan el mismo hueco a la vez: solo una lo consigue

@@ -5,7 +5,8 @@
 // como enviado antes de mandarlo, así que una llamada repetida o inventada no manda nada nuevo.
 //
 // Secretos (Edge Functions → Secrets): TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM (remitente, p. ej. «BeautyDate»,
-// o un Messaging Service SID que empiece por MG), WEBHOOK_SECRET.
+// o un Messaging Service SID que empiece por MG). La clave de la cabecera x-bd-secret vive en Vault (bd_webhook_secret)
+// y se lee con public._bd_webhook_secret(), que solo puede ejecutar el servidor.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const SERVER_KEY = Deno.env.get('SUPABASE_SECRET_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -13,7 +14,11 @@ const db = createClient(Deno.env.get('SUPABASE_URL')!, SERVER_KEY, { auth: { per
 const SID = Deno.env.get('TWILIO_ACCOUNT_SID') ?? '';
 const TOKEN = Deno.env.get('TWILIO_AUTH_TOKEN') ?? '';
 const FROM = Deno.env.get('TWILIO_FROM') ?? 'BeautyDate';
-const SECRET = Deno.env.get('WEBHOOK_SECRET') ?? '';
+let SECRET = '';
+async function secret() {
+  if (!SECRET) { const { data } = await db.rpc('_bd_webhook_secret'); SECRET = (data as string) ?? ''; }
+  return SECRET;
+}
 
 async function sendSms(to: string, body: string) {
   const form = new URLSearchParams({ To: to, Body: body });
@@ -29,7 +34,8 @@ async function sendSms(to: string, body: string) {
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
 Deno.serve(async (req) => {
-  if (!SECRET || req.headers.get('x-bd-secret') !== SECRET) return new Response('no', { status: 401 });
+  const key = await secret();
+  if (!key || req.headers.get('x-bd-secret') !== key) return new Response('no', { status: 401 });
   let id: number | null = null;
   try { id = Number((await req.json())?.record?.id) || null; } catch { /* cuerpo vacío: repasa los pendientes */ }
 

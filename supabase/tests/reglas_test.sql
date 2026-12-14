@@ -165,6 +165,12 @@ select t_ok(not exists (select 1 from clients where name = 'Carmen') and not exi
             'borrar la cuenta borra la ficha, las citas y el usuario');
 select t_ok((select count(*) from appointments where status = 'confirmed' and starts_at = t_ts('t.mar', '10:45')) = 0, 'y su hueco queda libre');
 
+-- Nadie puede llamar a las funciones internas (crearían avisos y SMS)
+select t_as('00000000-0000-0000-0000-000000000002');
+select t_err($$select _notify(current_setting('t.cita_lucia')::uuid, 'client', 'changed', 'x', 'x', true)$$, 'permission denied', 'una clienta no puede crear avisos ni SMS');
+select t_err($$select queue_reminders()$$, 'permission denied', 'ni lanzar recordatorios');
+reset role;
+
 -- Anónimos: ven la peluquería y sus servicios, nada más
 set role anon;
 select t_ok((select count(*) from services) = 10, 'sin sesión se ven los servicios');
