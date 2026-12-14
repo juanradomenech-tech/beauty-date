@@ -160,3 +160,9 @@ label.ey { display: block; }
 .kind { display: inline-block; font: 500 10px var(--sans); letter-spacing: 0.14em; text-transform: uppercase; padding: 3px 7px; background: var(--nude); color: #7a4636; }
 .kind.coupon { background: var(--ink); color: #fff; }
 .kind.off { background: #f0f0f0; color: #666; }
+
+/* Fotos de producto */
+.tile { overflow: hidden; }
+.tileimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.thumb { width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; }

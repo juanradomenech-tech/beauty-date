@@ -159,11 +159,17 @@ export function createLiveApi(url: string, key: string): Api {
     async deleteService(id) { const { error } = await sb.from('services').delete().eq('id', id); err(error); },
     async saveProduct(p) {
       const row = { salon_id: p.salon_id, name: p.name, brand: p.brand || null, category: p.category, description: p.description || null, price_cents: p.price_cents,
-        in_stock: p.in_stock ?? true, visible: p.visible ?? true, position: p.position ?? 0 };
+        in_stock: p.in_stock ?? true, visible: p.visible ?? true, position: p.position ?? 0, image_url: p.image_url ?? null };
       const { error } = p.id ? await sb.from('products').update(row).eq('id', p.id) : await sb.from('products').insert(row);
       err(error);
     },
     async deleteProduct(id) { const { error } = await sb.from('products').delete().eq('id', id); err(error); },
+    async uploadProductImage(salonId, image) {
+      const path = `${salonId}/${crypto.randomUUID()}.jpg`;
+      const { error } = await sb.storage.from('productos').upload(path, image, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false });
+      err(error);
+      return sb.storage.from('productos').getPublicUrl(path).data.publicUrl;
+    },
     async savePromotion(p) { const { error } = await sb.rpc('salon_save_promotion', { p }); err(error); },
     async deletePromotion(id) { const { error } = await sb.from('promotions').delete().eq('id', id); err(error); },
     async couponUses(salonId) {

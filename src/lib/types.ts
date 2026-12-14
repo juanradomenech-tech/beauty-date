@@ -40,6 +40,7 @@ export type Product = {
   in_stock: boolean;
   visible: boolean;
   position: number;
+  image_url: string | null;
 };
 
 export type PromoKind = 'discount' | 'pack' | 'coupon';
@@ -178,6 +179,8 @@ export interface Api {
   deleteService(id: string): Promise<void>;
   saveProduct(p: Partial<Product> & { salon_id: string }): Promise<void>;
   deleteProduct(id: string): Promise<void>;
+  /** Sube la foto (ya reducida) y devuelve su dirección pública */
+  uploadProductImage(salonId: string, image: Blob): Promise<string>;
   savePromotion(p: Partial<Promotion> & { salon_id: string; kind: PromoKind }): Promise<void>;
   deletePromotion(id: string): Promise<void>;
   /** Citas activas que usan cada cupón */

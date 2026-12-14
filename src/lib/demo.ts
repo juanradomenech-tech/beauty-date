@@ -57,7 +57,7 @@ function seed(): Store {
     C('Pilar Ortega', '+34914562210'), C('Rosa Medina', '+34622870431', 'Prefiere el flequillo largo.', 1),
   ];
   const Pr = (name: string, brand: string, category: string, euros: number, position: number, description: string, in_stock = true): Product =>
-    ({ id: 'prod-' + position, salon_id: SALON_ID, name, brand, category, description, price_cents: Math.round(euros * 100), in_stock, visible: true, position });
+    ({ id: 'prod-' + position, salon_id: SALON_ID, name, brand, category, description, price_cents: Math.round(euros * 100), in_stock, visible: true, position, image_url: null });
   const products = [
     Pr('Champú hidratante', 'H&G', 'Cuidado', 14, 1, 'Para pelo seco o teñido. 300 ml.'),
     Pr('Mascarilla reparadora', 'H&G', 'Cuidado', 20, 2, 'Una vez por semana, 5 minutos. 200 ml.'),
@@ -368,8 +368,12 @@ export function createDemoApi(): Api {
     },
     async saveProduct(p) {
       if (p.id) Object.assign(st.products.find((x) => x.id === p.id)!, p);
-      else st.products.push({ id: 'prod-' + uid(), name: '', brand: null, category: '', description: null, price_cents: 0, in_stock: true, visible: true, position: st.products.length + 1, ...p } as Product);
+      else st.products.push({ id: 'prod-' + uid(), name: '', brand: null, category: '', description: null, price_cents: 0, in_stock: true, visible: true, position: st.products.length + 1, image_url: null, ...p } as Product);
       save();
+    },
+    async uploadProductImage(_s, image) {
+      // En la demostración la foto se guarda en el propio navegador
+      return new Promise<string>((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.onerror = () => ko(new Error('No se ha podido leer la foto')); r.readAsDataURL(image); });
     },
     async deleteProduct(id) {
       st.products = st.products.filter((x) => x.id !== id);

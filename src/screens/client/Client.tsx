@@ -138,7 +138,7 @@ function ProductCard({ p, qty, onQty, deal }: { p: Product; qty: number; onQty: 
   return (
     <div className="col gap4">
       <div className="tile" style={{ background: tileColor(p.category) }}>
-        <CatIcon cat="Producto" />
+        {p.image_url ? <img src={p.image_url} alt={p.name} className="tileimg" loading="lazy" /> : <CatIcon cat="Producto" />}
         {deal && p.in_stock && <span className="badge l">{deal}</span>}
         {!p.in_stock ? <span className="badge out">AGOTADO</span> : qty > 0 && <span className="badge">EN TU CITA</span>}
       </div>

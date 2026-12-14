@@ -4,7 +4,8 @@ import { diaHora, duracion, duracionCorta, ESTADO, euros, fechaLarga, hora, hoy,
 import { useSession } from '../../lib/session';
 import type { Appointment, CartProduct, Client, Closure, Hours, Notice, Product, PromoItem, PromoKind, Promotion, Service } from '../../lib/types';
 import { cotizar, conPrecio, fechasPromo, normalizaCodigo, resumenPromo } from '../../lib/precios';
-import { DemoBar, Icon, Logo, Sheet, SlotPicker, Spinner, Stepper, useToast } from '../../components/ui';
+import { CatIcon, DemoBar, Icon, Logo, Sheet, SlotPicker, Spinner, Stepper, tileColor, useToast } from '../../components/ui';
+import { reducirFoto } from '../../lib/foto';
 import { textoCita } from '../client/Client';
 
 type PanelCtx = { openNew: (date?: string) => void; tick: number };
@@ -606,7 +607,10 @@ export function ProductsAdmin() {
             <tbody>
               {products.map((p, i) => (
                 <tr key={p.id}>
-                  <td><button className="btn3" style={{ padding: 0, color: 'var(--ink)', textAlign: 'left', fontWeight: 500 }} onClick={() => setEdit(p)}>{p.name}</button>{p.brand && <span className="soft small" style={{ display: 'block' }}>{p.brand}</span>}</td>
+                  <td><span className="row gap12" style={{ alignItems: 'center' }}>
+                    <span className="thumb" style={{ background: tileColor(p.category) }}>{p.image_url ? <img src={p.image_url} alt="" /> : <CatIcon cat="Producto" size={22} />}</span>
+                    <span><button className="btn3" style={{ padding: 0, color: 'var(--ink)', textAlign: 'left', fontWeight: 500 }} onClick={() => setEdit(p)}>{p.name}</button>{p.brand && <span className="soft small" style={{ display: 'block' }}>{p.brand}</span>}</span>
+                  </span></td>
                   <td>{p.category}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{euros(p.price_cents)}</td>
                   <td><button className="btn3" style={{ padding: 0, color: p.in_stock ? undefined : 'var(--bad)' }} onClick={() => patch(p, { in_stock: !p.in_stock }, p.in_stock ? 'Marcado como agotado' : 'Disponible otra vez')}>{p.in_stock ? 'Hay' : 'Agotado'}</button></td>
@@ -631,18 +635,42 @@ function ProductSheet({ p, cats, onClose, onSaved }: { p: Partial<Product>; cats
   const { api, salon } = useSession();
   const toast = useToast();
   const [f, setF] = useState({ name: p.name ?? '', brand: p.brand ?? '', category: p.category ?? '', description: p.description ?? '', price: aTexto(p.price_cents), in_stock: p.in_stock ?? true, visible: p.visible ?? true });
+  const [img, setImg] = useState<string | null>(p.image_url ?? null);
+  const [uploading, setUploading] = useState(false);
   const [del, setDel] = useState(false);
+  async function pick(file: File | undefined) {
+    if (!file) return;
+    setUploading(true);
+    try { setImg(await api.uploadProductImage(salon!.id, await reducirFoto(file))); }
+    catch (e) { toast((e as Error).message || 'No se ha podido subir la foto', true); }
+    finally { setUploading(false); }
+  }
   async function save() {
     const cents = centimos(f.price);
     if (!f.name.trim() || !f.category.trim()) return toast('Escribe el nombre y la categoría', true);
     if (!(cents >= 0 && cents <= 100000)) return toast('Revisa el precio', true);
     try {
-      await api.saveProduct({ ...p, salon_id: salon!.id, name: f.name.trim(), brand: f.brand.trim() || null, category: f.category.trim(), description: f.description.trim() || null, price_cents: cents, in_stock: f.in_stock, visible: f.visible });
+      await api.saveProduct({ ...p, salon_id: salon!.id, name: f.name.trim(), brand: f.brand.trim() || null, category: f.category.trim(), description: f.description.trim() || null, price_cents: cents, in_stock: f.in_stock, visible: f.visible, image_url: img });
       toast('Producto guardado'); onSaved();
     } catch (e) { toast((e as Error).message, true); }
   }
   return (
     <Sheet title={p.id ? 'Editar producto' : 'Nuevo producto'} onClose={onClose}>
+      <p className="ey">Foto</p>
+      <div className="row gap12" style={{ alignItems: 'center' }}>
+        <div className="tile" style={{ width: 110, height: 110, flex: 'none', background: tileColor(f.category || 'Cuidado') }}>
+          {img ? <img src={img} alt="" className="tileimg" /> : <CatIcon cat="Producto" />}
+          {uploading && <span className="badge" style={{ left: 8, right: 8, textAlign: 'center' }}>SUBIENDO…</span>}
+        </div>
+        <div className="col gap8">
+          <label className="btn2 sm" style={{ cursor: uploading ? 'default' : 'pointer' }}>
+            {img ? 'Cambiar foto' : 'Añadir foto'}
+            <input type="file" accept="image/*" disabled={uploading} style={{ display: 'none' }} onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+          </label>
+          {img && !uploading && <button className="btn3" style={{ alignSelf: 'flex-start', paddingLeft: 0, minHeight: 32 }} onClick={() => setImg(null)}>Quitar foto</button>}
+          <span className="soft small">Con la cámara o del carrete.</span>
+        </div>
+      </div>
       <label className="ey" htmlFor="pn">Nombre</label>
       <input id="pn" className="box" value={f.name} maxLength={60} onChange={(e) => setF({ ...f, name: e.target.value })} />
       <div className="row gap12">
@@ -656,7 +684,7 @@ function ProductSheet({ p, cats, onClose, onSaved }: { p: Partial<Product>; cats
       <input id="pp" className="box" inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} style={{ maxWidth: 160 }} />
       <label className="row gap8"><input type="checkbox" checked={f.in_stock} onChange={(e) => setF({ ...f, in_stock: e.target.checked })} style={CHECK} /> Hay existencias (si no, sale como «Agotado»)</label>
       <label className="row gap8"><input type="checkbox" checked={f.visible} onChange={(e) => setF({ ...f, visible: e.target.checked })} style={CHECK} /> Visible para las clientas</label>
-      <button className="btn" onClick={save}>Guardar</button>
+      <button className="btn" disabled={uploading} onClick={save}>Guardar</button>
       {p.id && !del && <button className="btn3" style={{ color: 'var(--bad)' }} onClick={() => setDel(true)}>Borrar producto</button>}
       {del && <button className="btn danger" onClick={async () => { try { await api.deleteProduct(p.id!); toast('Producto borrado'); onSaved(); } catch (e) { toast((e as Error).message, true); } }}>Sí, borrar (las citas lo conservan y sale de sus promociones)</button>}
     </Sheet>

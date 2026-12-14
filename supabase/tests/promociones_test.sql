@@ -24,6 +24,9 @@ insert into products (salon_id, name, brand, category, price_cents, position) va
 insert into products (salon_id, name, category, price_cents, position, visible) values (t_salon(), 'Aceite de argán', 'Cuidado', 2500, 3, false);
 insert into products (salon_id, name, category, price_cents, position, in_stock) values (t_salon(), 'Laca fuerte', 'Peinado', 900, 4, false);
 select t_ok((select count(*) from products) = 4, 'la peluquera crea productos');
+update products set image_url = 'https://okeaxhmypdevwqpyrrnn.supabase.co/storage/v1/object/public/productos/x/champu.jpg' where name = 'Champú hidratante';
+select t_ok((select image_url like 'https://%' from products where name = 'Champú hidratante'), 'y les pone foto');
+select t_err($$update products set image_url = 'javascript:alert(1)' where name = 'Champú hidratante'$$, 'check constraint', 'la foto solo puede ser una dirección https');
 
 select set_config('t.d1', salon_save_promotion(jsonb_build_object('salon_id', t_salon(), 'kind', 'discount', 'name', 'Mechas −20 %', 'percent', 20, 'items', t_items('Mechas')))::text, false);
 select set_config('t.d2', salon_save_promotion(jsonb_build_object('salon_id', t_salon(), 'kind', 'discount', 'name', 'Champú −3 €', 'amount_cents', 300, 'items', t_items('Champú hidratante')))::text, false);
