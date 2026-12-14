@@ -11,7 +11,7 @@ puts "App: #{app.name} (#{app.id})"
 grupo = app.get_beta_groups.find { |g| g.name == 'Juanra' } or abort('No encuentro el grupo «Juanra»')
 puts "Grupo: #{grupo.name} interno=#{grupo.is_internal_group} automático=#{grupo.respond_to?(:has_access_to_all_builds) ? grupo.has_access_to_all_builds : '?'}"
 
-en_grupo = Spaceship::ConnectAPI.get_builds(filter: { betaGroups: grupo.id }, limit: 50).to_models.map(&:id)
+en_grupo = Spaceship::ConnectAPI.get_builds(filter: { betaGroups: grupo.id }, limit: 50, includes: 'buildBetaDetail').to_models.map(&:id)
 builds = Spaceship::ConnectAPI.get_builds(filter: { app: app.id }, sort: '-uploadedDate', limit: 10, includes: 'buildBetaDetail').to_models
 builds.each do |b|
   detalle = b.build_beta_detail
