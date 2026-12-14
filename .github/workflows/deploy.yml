@@ -32,8 +32,8 @@ jobs:
       - run: npm test
       - name: Pruebas de la base de datos (Postgres local)
         run: |
-          sudo apt-get install -y -q postgresql-16 >/dev/null 2>&1 || true
-          sudo -u postgres env PGBIN=$(ls -d /usr/lib/postgresql/*/bin | tail -1) bash supabase/tests/run_local.sh
+          ls -d /usr/lib/postgresql/*/bin
+          PGBIN=$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1) bash supabase/tests/run_local.sh
       - name: Comprobar la ruta secreta
         env:
           BD_PATH: ${{ secrets.BD_PATH }}
