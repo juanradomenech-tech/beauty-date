@@ -124,8 +124,10 @@ label.ey { display: block; }
 @media (max-width: 760px) {
   .ptop { padding: calc(10px + var(--safe-top)) 16px 10px; }
   .pbody { padding: 0 16px 40px; gap: 14px; }
-  .pnav { flex-basis: 100%; max-width: none; flex-direction: row; overflow-x: auto; gap: 18px; border-bottom: 1px solid var(--line); scrollbar-width: none; }
-  .pnav a { flex: none; border-bottom: 2px solid transparent; }
+  /* En el móvil, todas las secciones a la vista (3 × 3), sin nada escondido a la derecha */
+  .pnav { flex-basis: 100%; max-width: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding-top: 12px; }
+  .pnav a { justify-content: center; gap: 6px; min-height: 44px; padding: 0 4px; border: 1px solid var(--line2); font-size: 11px; letter-spacing: 0.1em; text-align: center; }
+  .pnav a.active { background: var(--ink); color: #fff; border: 1px solid var(--ink); }
 }
 .cita { display: flex; gap: 16px; width: 100%; text-align: left; border: 1px solid var(--line); background: #fff; padding: 14px 16px; cursor: pointer; }
 .cita:hover { border-color: var(--line2); }
