@@ -1,0 +1,88 @@
+# Beauty Date · compila la app de iPhone y la sube a App Store Connect (TestFlight).
+# - Se lanza a mano (Actions → «App de iPhone (TestFlight)» → Run workflow) o con un commit en main que lleve [ios].
+# - Firma con fastlane match (ios/fastlane/Fastfile) usando los MISMOS certificados que PFP, Personal Memory y PH
+#   (rama certificados-ios del repo personal-finance-pro-codigo): no se crea otro certificado de distribución.
+# Secretos de este repo (Settings → Secrets → Actions), los mismos valores que en PH/PFP:
+#   APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8
+#   MATCH_REPO_TOKEN → token de GitHub con lectura y escritura en juanradomenech-tech/personal-finance-pro-codigo
+# Y los de la web: VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY.
+name: App de iPhone (TestFlight)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios]')
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Xcode más reciente
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)" && xcodebuild -version
+
+      - name: Comprobar secretos
+        env:
+          A: ${{ secrets.APPLE_TEAM_ID }}
+          B: ${{ secrets.ASC_KEY_ID }}
+          C: ${{ secrets.ASC_ISSUER_ID }}
+          D: ${{ secrets.ASC_KEY_P8 }}
+          E: ${{ secrets.MATCH_REPO_TOKEN }}
+          F: ${{ secrets.VITE_SUPABASE_URL }}
+        run: |
+          faltan=""
+          [ -z "$A" ] && faltan="$faltan APPLE_TEAM_ID"; [ -z "$B" ] && faltan="$faltan ASC_KEY_ID"; [ -z "$C" ] && faltan="$faltan ASC_ISSUER_ID"
+          [ -z "$D" ] && faltan="$faltan ASC_KEY_P8"; [ -z "$E" ] && faltan="$faltan MATCH_REPO_TOKEN"; [ -z "$F" ] && faltan="$faltan VITE_SUPABASE_URL"
+          if [ -n "$faltan" ]; then echo "::error::Faltan secretos:$faltan"; exit 1; fi
+
+      - name: Dependencias
+        run: npm ci
+
+      - name: Compilar la web para la app
+        env:
+          BASE_PATH: ./
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_SALON_SLUG: hg
+        run: npx tsc --noEmit && npm run build:app
+
+      - name: Copiar la web al proyecto de iOS
+        run: npx cap sync ios
+
+      - name: Descargar los paquetes de Swift (antes de crear el llavero de firma)
+        working-directory: ios/App
+        run: xcodebuild -resolvePackageDependencies -project App.xcodeproj -scheme App -packageAuthorizationProvider netrc
+
+      - name: Firmar, compilar y subir a TestFlight (fastlane)
+        working-directory: ios
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          BUILD_NUMBER: ${{ github.run_number }}
+          MATCH_GIT_URL: https://x-access-token:${{ secrets.MATCH_REPO_TOKEN }}@github.com/juanradomenech-tech/personal-finance-pro-codigo.git
+          FASTLANE_SKIP_UPDATE_CHECK: "1"
+          FASTLANE_HIDE_CHANGELOG: "1"
+        run: |
+          set -o pipefail
+          export MATCH_PASSWORD=$(printf '%s' "$ASC_KEY_P8" | shasum -a 256 | cut -c1-40)
+          git config --global user.email "ci@juanradomenech.com"
+          git config --global user.name "GitHub Actions"
+          gem install fastlane --no-document
+          fastlane beta

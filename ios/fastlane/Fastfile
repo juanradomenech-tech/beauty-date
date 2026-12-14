@@ -1,0 +1,78 @@
+# Beauty Date · compila y sube la app de iPhone a TestFlight desde GitHub Actions (workflow «App de iPhone (TestFlight)»).
+# Igual que Personal Health, PFP y Personal Memory: firma manual con fastlane match; el certificado de distribución
+# y los perfiles van cifrados en la rama «certificados-ios» del repo personal-finance-pro-codigo (se comparte el
+# certificado: no se crea otro). El identificador com.juanradomenech.beautydate (con avisos push) se registra solo.
+default_platform(:ios)
+
+platform :ios do
+  APP_ID = "com.juanradomenech.beautydate"
+
+  lane :beta do
+    setup_ci
+    api_key = app_store_connect_api_key(
+      key_id: ENV["ASC_KEY_ID"],
+      issuer_id: ENV["ASC_ISSUER_ID"],
+      key_content: ENV["ASC_KEY_P8"],
+      in_house: false
+    )
+    registrar_identificador
+    match(
+      type: "appstore",
+      app_identifier: APP_ID,
+      team_id: ENV["APPLE_TEAM_ID"],
+      git_url: ENV["MATCH_GIT_URL"],
+      git_branch: "certificados-ios",
+      api_key: api_key,
+      readonly: false,
+      force: ENV["MATCH_FORCE"] == "1"
+    )
+    update_code_signing_settings(
+      path: "App/App.xcodeproj",
+      use_automatic_signing: false,
+      targets: ["App"],
+      team_id: ENV["APPLE_TEAM_ID"],
+      code_sign_identity: "Apple Distribution",
+      profile_name: ENV["sigh_#{APP_ID}_appstore_profile-name"]
+    )
+    # xcodebuild directamente (gym se quedaba colgado al resolver los paquetes de Swift en PH)
+    Dir.chdir("..") do
+      sh("xcodebuild -project App/App.xcodeproj -scheme App -configuration Release " \
+         "-destination 'generic/platform=iOS' -archivePath build/App.xcarchive " \
+         "CURRENT_PROJECT_VERSION=#{ENV['BUILD_NUMBER']} MARKETING_VERSION=1.0 -disableAutomaticPackageResolution -packageAuthorizationProvider netrc -quiet archive")
+      File.write("build/export.plist", <<~PLIST)
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0"><dict>
+          <key>method</key><string>app-store-connect</string>
+          <key>teamID</key><string>#{ENV['APPLE_TEAM_ID']}</string>
+          <key>signingStyle</key><string>manual</string>
+          <key>signingCertificate</key><string>Apple Distribution</string>
+          <key>provisioningProfiles</key><dict>
+            <key>#{APP_ID}</key><string>match AppStore #{APP_ID}</string>
+          </dict>
+        </dict></plist>
+      PLIST
+      sh("xcodebuild -exportArchive -archivePath build/App.xcarchive " \
+         "-exportOptionsPlist build/export.plist -exportPath build/export")
+    end
+    upload_to_testflight(api_key: api_key, ipa: "build/export/App.ipa", skip_waiting_for_build_processing: true)
+  end
+
+  # Crea el App ID en developer.apple.com si aún no existe y le activa los avisos push.
+  private_lane :registrar_identificador do
+    bid = Spaceship::ConnectAPI::BundleId.find(APP_ID)
+    unless bid
+      UI.message("Registrando #{APP_ID}")
+      bid = Spaceship::ConnectAPI::BundleId.create(name: "Beauty Date", platform: "IOS", identifier: APP_ID)
+    end
+    existentes = (bid.get_capabilities rescue []).map(&:capability_type)
+    unless existentes.include?("PUSH_NOTIFICATIONS")
+      begin
+        bid.create_capability("PUSH_NOTIFICATIONS")
+        UI.success("Avisos push activados")
+      rescue => e
+        UI.important("No se pudo activar PUSH_NOTIFICATIONS: #{e.message}")
+      end
+    end
+  end
+end

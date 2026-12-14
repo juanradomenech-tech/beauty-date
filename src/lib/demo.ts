@@ -148,6 +148,7 @@ export function createDemoApi(): Api {
       const c = myClient(); if (c) c.name = p.name.trim();
       save(); authListeners.forEach((f) => f());
     },
+    async savePushToken() { /* en la demostración no hay avisos push */ },
     async deleteAccount() {
       const c = myClient();
       if (c) { st.appointments = st.appointments.filter((a) => a.client_id !== c.id); st.clients = st.clients.filter((x) => x !== c); st.notices = st.notices.filter((n) => n.user_id !== ME); }

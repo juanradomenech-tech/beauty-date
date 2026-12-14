@@ -171,6 +171,21 @@ select t_err($$select _notify(current_setting('t.cita_lucia')::uuid, 'client', '
 select t_err($$select queue_reminders()$$, 'permission denied', 'ni lanzar recordatorios');
 reset role;
 
+-- Identificadores de iPhone para los avisos push
+select t_as('00000000-0000-0000-0000-000000000002');
+select save_push_token(repeat('ab', 32));
+select t_ok((select count(*) from push_tokens) = 1, 'Lucía guarda el identificador de su iPhone');
+select t_err($$select save_push_token('no es un token')$$, 'no válido', 'un identificador inventado se rechaza');
+select t_err($$insert into push_tokens (token, user_id) values (repeat('cd', 32), '00000000-0000-0000-0000-000000000001')$$, 'permission denied', 'no se pueden guardar identificadores a nombre de otra persona');
+reset role;
+select t_as('00000000-0000-0000-0000-000000000001');
+select save_push_token(repeat('ab', 32));
+select t_ok((select count(*) from push_tokens) = 1, 'si el iPhone cambia de cuenta, el identificador pasa a la nueva');
+reset role;
+select t_as('00000000-0000-0000-0000-000000000002');
+select t_ok((select count(*) from push_tokens) = 0, 'y la anterior ya no lo tiene');
+reset role;
+
 -- Anónimos: ven la peluquería y sus servicios, nada más
 set role anon;
 select t_ok((select count(*) from services) = 10, 'sin sesión se ven los servicios');

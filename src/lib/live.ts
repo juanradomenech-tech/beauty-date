@@ -42,6 +42,7 @@ export function createLiveApi(url: string, key: string): Api {
       const { error } = await sb.from('profiles').update({ name: p.name.trim(), email: p.email?.trim() || null }).eq('id', id!);
       err(error);
     },
+    async savePushToken(token) { const { error } = await sb.rpc('save_push_token', { tok: token }); err(error); },
     async deleteAccount() { const { error } = await sb.rpc('delete_my_account'); err(error); await sb.auth.signOut(); },
 
     async salon(slug) {

@@ -4,7 +4,22 @@
 - ✔ Repositorio `juanradomenech-tech/beauty-date` con el código.
 - ✔ Supabase: proyecto **beauty-date** (`okeaxhmypdevwqpyrrnn`, Frankfurt, plan gratuito) con las 6 migraciones, pg_cron (recordatorios), pg_net, datos de ejemplo de H&G y la función **avisos** desplegada. Comprobado en la base de datos real: huecos, doble reserva bloqueada, permisos, y la función rechaza llamadas sin su clave.
 
-## 1. Twilio (10 min, con la cuenta de pago de QuedApp)
+## App de iPhone → TestFlight (14-12-2026)
+Hecho: proyecto de Xcode (Capacitor, `com.juanradomenech.beautydate`, solo iPhone, en español), icono y arranque, avisos push
+(tabla `push_tokens`, la función `avisos` manda push y, si la clienta no tiene la app, SMS), y el workflow
+«App de iPhone (TestFlight)» con fastlane match y los certificados de PFP/PM/PH.
+
+1. **Secretos del repo** (*Settings → Secrets → Actions*), los mismos valores que en `personal-health`:
+   `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (contenido del .p8), `MATCH_REPO_TOKEN`.
+2. **Secretos de Supabase** (*Edge Functions → Secrets*), los mismos que en el proyecto de QuedApp:
+   `APNS_KEY_P8`, `APNS_KEY_ID`, `APNS_TEAM_ID`.
+3. Lanzar *Actions → App de iPhone (TestFlight) → Run workflow*: registra el identificador con avisos push y su perfil.
+   La primera vez fallará al subir si la app aún no existe en App Store Connect.
+4. **App Store Connect → Apps → + → Nueva app**: iOS, nombre «Beauty Date» (si está cogido: «Beauty Date H&G»),
+   idioma Español (España), identificador `com.juanradomenech.beautydate`, SKU `beautydate-ios`.
+5. Volver a lanzar el workflow → la compilación aparece en TestFlight en 10-20 min.
+
+## 1. Twilio (hecho)
 1. *Verify → Services → Create*: «Beauty Date», con **Fraud Guard**. Apunta su **Service SID** (empieza por VA).
 2. Remitente de los avisos: **BeautyDate** (alfanumérico, permitido en España). Unos 0,08 € por SMS.
 

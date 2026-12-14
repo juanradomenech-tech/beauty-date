@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { Link } from 'react-router-dom';
 import { diaNum, diaSemanaCorto, hora, hoy, mesDe, parts, sumaDias, TZ } from '../lib/format';
 import { useSession } from '../lib/session';
+import { shareIcs } from '../lib/native';
 
 export function Logo({ to = '/', sub }: { to?: string; sub?: string }) {
   const { salon } = useSession();
@@ -126,13 +127,14 @@ export function SlotPicker({ slots, value, onChange, from, days, tz = TZ }: {
 }
 
 /** Archivo .ics para añadir la cita al calendario del móvil */
-export function downloadIcs(o: { start: string; minutes: number; title: string; where: string; desc: string }) {
+export async function downloadIcs(o: { start: string; minutes: number; title: string; where: string; desc: string }) {
   const f = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   const s = new Date(o.start), e = new Date(s.getTime() + o.minutes * 60000);
   const esc = (t: string) => t.replace(/([,;\\])/g, '\\$1').replace(/\n/g, '\\n');
   const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Beauty Date//ES', 'BEGIN:VEVENT', `UID:${f(s)}-${Math.random().toString(36).slice(2)}@beautydate`,
     `DTSTAMP:${f(new Date())}`, `DTSTART:${f(s)}`, `DTEND:${f(e)}`, `SUMMARY:${esc(o.title)}`, `LOCATION:${esc(o.where)}`, `DESCRIPTION:${esc(o.desc)}`,
     'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', 'DESCRIPTION:Cita en la peluquería', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  if (await shareIcs(ics, 'cita-peluqueria.ics')) return;
   const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
   const a = document.createElement('a');
   a.href = url; a.download = 'cita-peluqueria.ics'; a.click();

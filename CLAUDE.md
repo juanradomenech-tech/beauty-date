@@ -5,4 +5,8 @@
 - Toda regla nueva va en SQL (funciones `security definer` + RLS) y en `src/lib/demo.ts`/`slots.ts` para el modo demostración, con su prueba en `supabase/tests/reglas_test.sql` y `src/lib/__tests__`.
 - Textos en español de España. Fechas siempre en la zona de la peluquería (`salons.timezone`).
 - Antes de dar algo por terminado: `npm test`, `npm run test:db`, `npm run build` y un recorrido con Playwright del modo demo (clienta y panel, móvil y escritorio) sin errores de consola.
-- iPhone (fase 4): envolver la web con Capacitor como QuedApp/PM, avisos push (tabla de tokens + APNs en la función avisos: sin SMS si la clienta tiene push), `com.juanradomenech.beautydate`.
+- iPhone: Capacitor (`capacitor.config.ts`, `ios/`), `com.juanradomenech.beautydate`, solo iPhone. `npm run build:app` → `dist-app` → `npx cap sync ios`.
+  TestFlight con `.github/workflows/ios.yml` (a mano o commit con [ios]) y `ios/fastlane/Fastfile` (match, rama certificados-ios de personal-finance-pro-codigo, como PH).
+  Avisos: `src/lib/native.ts` (push, .ics con la hoja de compartir); la función `avisos` manda push (APNs) y, si no hay iPhone registrado, SMS.
+- Supabase: proyecto `okeaxhmypdevwqpyrrnn` (Frankfurt). Las migraciones se aplican con el conector de Supabase (apply_migration) y además se guardan en `supabase/migrations/`.
+  Ojo: Supabase da por defecto permisos a anon/authenticated sobre lo nuevo; cada migración los quita y da solo los necesarios.

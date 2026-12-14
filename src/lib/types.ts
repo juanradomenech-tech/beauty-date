@@ -91,6 +91,7 @@ export interface Api {
   signOut(): Promise<void>;
   saveProfile(p: { name: string; email: string | null }): Promise<void>;
   deleteAccount(): Promise<void>;
+  savePushToken(token: string): Promise<void>;
   // peluquería
   salon(slug: string): Promise<Salon>;
   services(salonId: string, all?: boolean): Promise<Service[]>;

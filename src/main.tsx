@@ -1,6 +1,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { useEffect } from 'react';
+import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { initNative, registerPush } from './lib/native';
 import './styles.css';
 import { BookingProvider, SessionProvider, useSession } from './lib/session';
 import { Spinner, ToastProvider } from './components/ui';
@@ -9,8 +11,11 @@ import { Account, ClientLayout, Done, Home, MyAppointments, Notices, Services, S
 import { Agenda, Clients, PanelLayout, SalonNotices, Schedule, ServicesAdmin, Settings, Stats } from './screens/admin/Panel';
 
 function Gate() {
-  const { user, loading, error, salon } = useSession();
+  const { api, user, loading, error, salon } = useSession();
   const loc = useLocation();
+  const nav = useNavigate();
+  useEffect(() => { initNative((p) => nav(p)); }, []); // eslint-disable-line
+  useEffect(() => { if (user?.name) registerPush((t) => api.savePushToken(t)); }, [user?.id, user?.name]); // eslint-disable-line
   if (loading) return <Spinner />;
   if (error || !salon) return (
     <div className="app pad col gap16" style={{ paddingTop: 80 }}>
