@@ -8,7 +8,7 @@ import { BookingProvider, SessionProvider, useSession } from './lib/session';
 import { Spinner, ToastProvider } from './components/ui';
 import { Login, Welcome } from './screens/client/Auth';
 import { Account, ClientLayout, Done, Home, MyAppointments, Notices, Services, Slots, Summary } from './screens/client/Client';
-import { Agenda, Clients, PanelLayout, SalonNotices, Schedule, ServicesAdmin, Settings, Stats } from './screens/admin/Panel';
+import { Agenda, Clients, PanelLayout, ProductsAdmin, PromotionsAdmin, SalonNotices, Schedule, ServicesAdmin, Settings, Stats } from './screens/admin/Panel';
 
 function Gate() {
   const { api, user, loading, error, salon } = useSession();
@@ -33,6 +33,8 @@ function Gate() {
         <Route path="avisos" element={<SalonNotices />} />
         <Route path="clientas" element={<Clients />} />
         <Route path="servicios" element={<ServicesAdmin />} />
+        <Route path="productos" element={<ProductsAdmin />} />
+        <Route path="promociones" element={<PromotionsAdmin />} />
         <Route path="horario" element={<Schedule />} />
         <Route path="ajustes" element={<Settings />} />
         <Route path="resumen" element={<Stats />} />

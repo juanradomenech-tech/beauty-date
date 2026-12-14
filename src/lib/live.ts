@@ -1,8 +1,11 @@
 // Conexión real con Supabase. Toda la lógica que importa (huecos, solapes, permisos) vive en la base de datos.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { Api, Appointment, Client, Closure, Hours, Notice, Profile, Salon, Service } from './types';
+import type { Api, Appointment, CartProduct, Client, Closure, Hours, Notice, Product, Profile, Promotion, Quote, Salon, Service } from './types';
 
-const APPT = 'id,salon_id,client_id,starts_at,ends_at,minutes,price_cents,status,changed_by_salon,prev_starts_at,note,reject_reason,created_by,created_at,services:appointment_services(service_id,name,minutes,price_cents,position)';
+const APPT = 'id,salon_id,client_id,starts_at,ends_at,minutes,price_cents,subtotal_cents,discount_cents,coupon_code,status,changed_by_salon,prev_starts_at,note,reject_reason,created_by,created_at,'
+  + 'services:appointment_services(service_id,name,minutes,price_cents,position),products:appointment_products(product_id,name,price_cents,qty,position),'
+  + 'discounts:appointment_discounts(promotion_id,kind,label,cents,position)';
+const cart = (p: CartProduct[] | undefined | null) => (p ?? []).map((x) => ({ id: x.id, qty: x.qty }));
 
 function err(e: { message?: string } | null) {
   if (!e) return;
@@ -13,7 +16,8 @@ function err(e: { message?: string } | null) {
   if (/rate limit|too many/i.test(m)) throw new Error('Demasiados intentos. Espera un minuto.');
   throw new Error(m);
 }
-const sortServices = (a: Appointment) => ({ ...a, services: [...(a.services || [])].sort((x, y) => x.position - y.position) });
+const byPos = <T extends { position: number }>(xs: T[] | null | undefined) => [...(xs || [])].sort((x, y) => x.position - y.position);
+const sortServices = (a: Appointment) => ({ ...a, services: byPos(a.services), products: byPos(a.products), discounts: byPos(a.discounts) });
 
 export function createLiveApi(url: string, key: string): Api {
   const sb: SupabaseClient = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
@@ -71,13 +75,29 @@ export function createLiveApi(url: string, key: string): Api {
       err(error);
       return (data as { starts_at: string }[]).map((r) => new Date(r.starts_at).toISOString());
     },
-    async book(salonId, serviceIds, start, note) {
-      const { data, error } = await sb.rpc('book_appointment', { p_salon: salonId, p_services: serviceIds, p_start: start, p_note: note || null });
+    async products(salonId) {
+      const { data, error } = await sb.from('products').select('*').eq('salon_id', salonId).order('position');
+      err(error);
+      return data as Product[];
+    },
+    async promotions(salonId) {
+      const { data, error } = await sb.from('promotions').select('*,items:promotion_items(service_id,product_id)').eq('salon_id', salonId).order('created_at');
+      err(error);
+      return data as Promotion[];
+    },
+    async quote(salonId, serviceIds, products, start, code, exclude) {
+      const { data, error } = await sb.rpc('quote_appointment', { p_salon: salonId, p_services: serviceIds, p_products: cart(products), p_start: start, p_code: code || null, p_exclude: exclude ?? null });
+      err(error);
+      return data as Quote;
+    },
+    async book(salonId, serviceIds, start, note, products, code) {
+      const { data, error } = await sb.rpc('book_appointment', { p_salon: salonId, p_services: serviceIds, p_start: start, p_note: note || null, p_products: cart(products), p_code: code || null });
       err(error);
       return data as string;
     },
-    async reschedule(id, serviceIds, start, note) {
-      const { error } = await sb.rpc('reschedule_appointment', { p_id: id, p_services: serviceIds, p_start: start, p_note: note || null });
+    async reschedule(id, serviceIds, start, note, products, code) {
+      // Se mandan siempre: «''» quita el cupón y [] quita los productos
+      const { error } = await sb.rpc('reschedule_appointment', { p_id: id, p_services: serviceIds, p_start: start, p_note: note || null, p_products: cart(products), p_code: code ?? '' });
       err(error);
     },
     async cancel(id) { const { error } = await sb.rpc('cancel_appointment', { p_id: id }); err(error); },
@@ -103,7 +123,10 @@ export function createLiveApi(url: string, key: string): Api {
       err(error);
       return (data as unknown as Appointment[]).map(sortServices);
     },
-    async salonChange(id, start, serviceIds) { const { error } = await sb.rpc('salon_change', { p_id: id, p_start: start, p_services: serviceIds }); err(error); },
+    async salonChange(id, start, serviceIds, products) {
+      const { error } = await sb.rpc('salon_change', { p_id: id, p_start: start, p_services: serviceIds, p_products: products ? cart(products) : null });
+      err(error);
+    },
     async salonReject(id, reason) { const { error } = await sb.rpc('salon_reject', { p_id: id, p_reason: reason || null }); err(error); },
     async salonDelete(id, reason) { const { error } = await sb.rpc('salon_delete', { p_id: id, p_reason: reason || null }); err(error); },
     async salonAppointment(id) {
@@ -112,8 +135,8 @@ export function createLiveApi(url: string, key: string): Api {
       return data ? sortServices(data as unknown as Appointment) : null;
     },
     async salonSetStatus(id, status) { const { error } = await sb.rpc('salon_set_status', { p_id: id, p_status: status }); err(error); },
-    async salonCreate(salonId, who, serviceIds, start, note) {
-      const { data, error } = await sb.rpc('salon_create', { p_salon: salonId, p_client: who.clientId, p_name: who.name ?? null, p_phone: who.phone ?? null, p_services: serviceIds, p_start: start, p_note: note || null });
+    async salonCreate(salonId, who, serviceIds, start, note, products) {
+      const { data, error } = await sb.rpc('salon_create', { p_salon: salonId, p_client: who.clientId, p_name: who.name ?? null, p_phone: who.phone ?? null, p_services: serviceIds, p_start: start, p_note: note || null, p_products: cart(products) });
       err(error);
       return data as string;
     },
@@ -134,6 +157,23 @@ export function createLiveApi(url: string, key: string): Api {
       err(error);
     },
     async deleteService(id) { const { error } = await sb.from('services').delete().eq('id', id); err(error); },
+    async saveProduct(p) {
+      const row = { salon_id: p.salon_id, name: p.name, brand: p.brand || null, category: p.category, description: p.description || null, price_cents: p.price_cents,
+        in_stock: p.in_stock ?? true, visible: p.visible ?? true, position: p.position ?? 0 };
+      const { error } = p.id ? await sb.from('products').update(row).eq('id', p.id) : await sb.from('products').insert(row);
+      err(error);
+    },
+    async deleteProduct(id) { const { error } = await sb.from('products').delete().eq('id', id); err(error); },
+    async savePromotion(p) { const { error } = await sb.rpc('salon_save_promotion', { p }); err(error); },
+    async deletePromotion(id) { const { error } = await sb.from('promotions').delete().eq('id', id); err(error); },
+    async couponUses(salonId) {
+      const { data, error } = await sb.from('appointments').select('coupon_id').eq('salon_id', salonId).not('coupon_id', 'is', null)
+        .in('status', ['confirmed', 'change_pending', 'done', 'no_show']);
+      err(error);
+      const out: Record<string, number> = {};
+      (data as { coupon_id: string }[]).forEach((r) => (out[r.coupon_id] = (out[r.coupon_id] ?? 0) + 1));
+      return out;
+    },
     async saveHours(salonId, rows) {
       const { error: e1 } = await sb.from('opening_hours').delete().eq('salon_id', salonId);
       err(e1);

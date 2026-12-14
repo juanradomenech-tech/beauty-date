@@ -29,12 +29,61 @@ export type Service = {
   visible: boolean;
 };
 
+export type Product = {
+  id: string;
+  salon_id: string;
+  name: string;
+  brand: string | null;
+  category: string;
+  description: string | null;
+  price_cents: number;
+  in_stock: boolean;
+  visible: boolean;
+  position: number;
+};
+
+export type PromoKind = 'discount' | 'pack' | 'coupon';
+export type PromoItem = { service_id: string | null; product_id: string | null };
+export type Promotion = {
+  id: string;
+  salon_id: string;
+  kind: PromoKind;
+  name: string;
+  description: string | null;
+  code: string | null;
+  percent: number | null;
+  amount_cents: number | null;
+  pack_price_cents: number | null;
+  starts_on: string | null;
+  ends_on: string | null;
+  max_uses: number | null;
+  once_per_client: boolean;
+  active: boolean;
+  created_at: string;
+  items: PromoItem[];
+};
+/** Producto en la cesta: id y unidades */
+export type CartProduct = { id: string; qty: number };
+export type QuoteLine = { promotion_id: string | null; label: string; cents: number; kind: PromoKind };
+export type Quote = {
+  subtotal_cents: number;
+  discount_cents: number;
+  total_cents: number;
+  lines: QuoteLine[];
+  coupon_id: string | null;
+  coupon_code: string | null;
+  coupon_error: string | null;
+};
+
 export type Hours = { id?: number; salon_id: string; weekday: number; opens: string; closes: string };
 export type Closure = { id: number; salon_id: string; starts_at: string; ends_at: string; reason: string | null };
 
 export type Status = 'confirmed' | 'change_pending' | 'rejected' | 'cancelled' | 'done' | 'no_show';
 
 export type ApptService = { service_id: string | null; name: string; minutes: number; price_cents: number; position: number };
+
+export type ApptProduct = { product_id: string | null; name: string; price_cents: number; qty: number; position: number };
+export type ApptDiscount = { promotion_id: string | null; kind: PromoKind; label: string; cents: number; position: number };
 
 export type Appointment = {
   id: string;
@@ -43,7 +92,10 @@ export type Appointment = {
   starts_at: string;
   ends_at: string;
   minutes: number;
-  price_cents: number;
+  price_cents: number;      // lo que se paga, con descuentos
+  subtotal_cents: number;   // sin descuentos
+  discount_cents: number;
+  coupon_code: string | null;
   status: Status;
   changed_by_salon: boolean;
   prev_starts_at: string | null;
@@ -52,6 +104,8 @@ export type Appointment = {
   created_by: 'client' | 'salon';
   created_at: string;
   services: ApptService[];
+  products: ApptProduct[];
+  discounts: ApptDiscount[];
   client?: { name: string; phone: string | null; no_shows: number; user_id: string | null } | null;
 };
 
@@ -99,8 +153,11 @@ export interface Api {
   isAdmin(salonId: string): Promise<boolean>;
   // clienta
   slots(salonId: string, serviceIds: string[], from: string, days: number, exclude?: string | null): Promise<string[]>;
-  book(salonId: string, serviceIds: string[], start: string, note: string): Promise<string>;
-  reschedule(id: string, serviceIds: string[], start: string, note: string): Promise<void>;
+  products(salonId: string): Promise<Product[]>;
+  promotions(salonId: string): Promise<Promotion[]>;
+  quote(salonId: string, serviceIds: string[], products: CartProduct[], start: string, code: string | null, exclude?: string | null): Promise<Quote>;
+  book(salonId: string, serviceIds: string[], start: string, note: string, products?: CartProduct[], code?: string | null): Promise<string>;
+  reschedule(id: string, serviceIds: string[], start: string, note: string, products?: CartProduct[], code?: string | null): Promise<void>;
   cancel(id: string): Promise<void>;
   acceptChange(id: string): Promise<void>;
   myAppointments(salonId: string): Promise<Appointment[]>;
@@ -108,17 +165,23 @@ export interface Api {
   markNoticesRead(): Promise<void>;
   // peluquera
   agenda(salonId: string, from: string, to: string): Promise<Appointment[]>;
-  salonChange(id: string, start: string, serviceIds: string[] | null): Promise<void>;
+  salonChange(id: string, start: string, serviceIds: string[] | null, products?: CartProduct[] | null): Promise<void>;
   salonReject(id: string, reason: string): Promise<void>;
   salonDelete(id: string, reason: string): Promise<void>;
   salonAppointment(id: string): Promise<Appointment | null>;
   salonSetStatus(id: string, status: 'done' | 'no_show' | 'confirmed'): Promise<void>;
-  salonCreate(salonId: string, who: NewClient, serviceIds: string[], start: string, note: string): Promise<string>;
+  salonCreate(salonId: string, who: NewClient, serviceIds: string[], start: string, note: string, products?: CartProduct[]): Promise<string>;
   clients(salonId: string): Promise<Client[]>;
   updateClient(id: string, patch: Partial<Pick<Client, 'name' | 'phone' | 'private_notes'>>): Promise<void>;
   clientAppointments(clientId: string): Promise<Appointment[]>;
   saveService(s: Partial<Service> & { salon_id: string }): Promise<void>;
   deleteService(id: string): Promise<void>;
+  saveProduct(p: Partial<Product> & { salon_id: string }): Promise<void>;
+  deleteProduct(id: string): Promise<void>;
+  savePromotion(p: Partial<Promotion> & { salon_id: string; kind: PromoKind }): Promise<void>;
+  deletePromotion(id: string): Promise<void>;
+  /** Citas activas que usan cada cupón */
+  couponUses(salonId: string): Promise<Record<string, number>>;
   saveHours(salonId: string, rows: Hours[]): Promise<void>;
   closures(salonId: string): Promise<Closure[]>;
   addClosure(salonId: string, startsAt: string, endsAt: string, reason: string): Promise<void>;

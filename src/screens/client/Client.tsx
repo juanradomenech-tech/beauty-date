@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { diaCorto, diaHora, diaLargo, duracion, ESTADO, euros, hora, hoy, precio, sumaDias, telefonoBonito } from '../../lib/format';
+import { diaCorto, diaHora, diaLargo, duracion, ESTADO, euros, hora, hoy, parts, precio, sumaDias, telefonoBonito } from '../../lib/format';
 import { useBooking, useSession } from '../../lib/session';
-import type { Appointment, Notice, Service } from '../../lib/types';
-import { CatIcon, DemoBar, downloadIcs, Icon, Logo, Sheet, SlotPicker, Spinner, tileColor, useToast } from '../../components/ui';
+import type { Appointment, Notice, Product, Promotion, Quote, Service } from '../../lib/types';
+import { conPrecio, cotizar, etiquetaDescuento, fechasPromo, noCaducada, normalizaCodigo, resumenPromo } from '../../lib/precios';
+import { CatIcon, DemoBar, downloadIcs, Icon, Logo, Sheet, SlotPicker, Spinner, Stepper, tileColor, useToast } from '../../components/ui';
+
+/** «Corte mujer, Matiz + Champú ×2» */
+export const textoCita = (a: Appointment) =>
+  [a.services.map((s) => s.name).join(', '), (a.products ?? []).map((p) => p.name + (p.qty > 1 ? ' ×' + p.qty : '')).join(', ')].filter(Boolean).join(' + ');
+const ahorro = (a: Appointment) => (a.discount_cents > 0 ? ` · ahorras ${euros(a.discount_cents)}` : '');
 
 // ───────── datos de la clienta (citas y avisos), con actualización en vivo ─────────
 function useMine() {
@@ -80,8 +86,8 @@ function ApptCard({ a, onChanged }: { a: Appointment; onChanged: () => void }) {
             <p className="sf" style={{ fontSize: 28, lineHeight: 1.1 }}>{diaCorto(a.starts_at, tz)} · {hora(a.starts_at, tz)}</p>
           </>
         )}
-        <p className="muted" style={{ margin: 0, fontSize: 14 }}>{a.services.map((s) => s.name).join(', ')}</p>
-        <p style={{ margin: 0, fontSize: 14, fontWeight: 500 }}>{duracion(a.minutes)} · {euros(a.price_cents)}</p>
+        <p className="muted" style={{ margin: 0, fontSize: 14 }}>{textoCita(a)}</p>
+        <p style={{ margin: 0, fontSize: 14, fontWeight: 500 }}>{duracion(a.minutes)} · {euros(a.price_cents)}<span className="disc" style={{ fontWeight: 400 }}>{ahorro(a)}</span></p>
         {pending ? (
           <div className="row" style={{ marginTop: 6 }}>
             <button className="btn grow" disabled={busy} onClick={() => run(() => api.acceptChange(a.id), 'Cambio aceptado')}>Aceptar</button>
@@ -91,7 +97,7 @@ function ApptCard({ a, onChanged }: { a: Appointment; onChanged: () => void }) {
           <p className="small soft" style={{ margin: '6px 0 0' }}>Para cambiarla o cancelarla, llama a la peluquería{salon!.phone ? ` (${salon!.phone})` : ''}.</p>
         ) : (
           <div className="row" style={{ marginTop: 6 }}>
-            <button className="btn2 grow" onClick={() => { booking.beginReschedule(a.id, a.services.map((s) => s.service_id!).filter(Boolean), a.note); nav('/servicios'); }}>Cambiar</button>
+            <button className="btn2 grow" onClick={() => { booking.beginReschedule(a.id, a.services.map((s) => s.service_id!).filter(Boolean), a.note, (a.products ?? []).filter((p) => p.product_id).map((p) => ({ id: p.product_id!, qty: p.qty })), a.coupon_code); nav('/servicios'); }}>Cambiar</button>
             <button className="btn2 grow" onClick={() => setAsk(true)}>Cancelar</button>
           </div>
         )}
@@ -102,7 +108,7 @@ function ApptCard({ a, onChanged }: { a: Appointment; onChanged: () => void }) {
       </div>
       {ask && (
         <Sheet title="¿Cancelar la cita?" onClose={() => setAsk(false)}>
-          <p style={{ margin: 0 }}>{diaHora(a.starts_at, tz)} · {a.services.map((s) => s.name).join(', ')}</p>
+          <p style={{ margin: 0 }}>{diaHora(a.starts_at, tz)} · {textoCita(a)}</p>
           <p className="muted small" style={{ margin: 0 }}>El hueco quedará libre para otra clienta.</p>
           <button className="btn danger block" disabled={busy} onClick={() => run(() => api.cancel(a.id), 'Cita cancelada')}>Sí, cancelar</button>
           <button className="btn2 block" onClick={() => setAsk(false)}>No, mantenerla</button>
@@ -112,17 +118,74 @@ function ApptCard({ a, onChanged }: { a: Appointment; onChanged: () => void }) {
   );
 }
 
-function ServiceCard({ s, on, onToggle }: { s: Service; on: boolean; onToggle: () => void }) {
+function ServiceCard({ s, on, onToggle, deal }: { s: Service; on: boolean; onToggle: () => void; deal?: string | null }) {
   return (
     <div className="col gap4">
       <div className="tile" style={{ background: tileColor(s.category) }}>
         <CatIcon cat={s.category} />
+        {deal && <span className="badge l">{deal}</span>}
         {on && <span className="badge">EN TU CITA</span>}
       </div>
       <p className="ey sm soft" style={{ marginTop: 4 }}>{s.category}</p>
       <p style={{ margin: 0, fontSize: 15, lineHeight: 1.25, minHeight: 38 }}>{s.name}</p>
       <p style={{ margin: '0 0 4px', fontSize: 13 }} className="muted">{duracion(s.minutes)} · <b style={{ color: 'var(--ink)', fontWeight: 600 }}>{precio(s.price_cents, s.price_from)}</b></p>
       <button className={'add' + (on ? ' on' : '')} onClick={onToggle} aria-pressed={on} aria-label={`${on ? 'Quitar' : 'Añadir'} ${s.name}`}>{on ? 'Añadido ✓' : 'Añadir'}</button>
+    </div>
+  );
+}
+
+function ProductCard({ p, qty, onQty, deal }: { p: Product; qty: number; onQty: (n: number) => void; deal?: string | null }) {
+  return (
+    <div className="col gap4">
+      <div className="tile" style={{ background: tileColor(p.category) }}>
+        <CatIcon cat="Producto" />
+        {deal && p.in_stock && <span className="badge l">{deal}</span>}
+        {!p.in_stock ? <span className="badge out">AGOTADO</span> : qty > 0 && <span className="badge">EN TU CITA</span>}
+      </div>
+      <p className="ey sm soft" style={{ marginTop: 4 }}>{p.brand ? `${p.brand} · ` : ''}{p.category}</p>
+      <p style={{ margin: 0, fontSize: 15, lineHeight: 1.25, minHeight: 38 }}>{p.name}</p>
+      {p.description && <p className="soft" style={{ margin: 0, fontSize: 12, lineHeight: 1.35 }}>{p.description}</p>}
+      <p style={{ margin: '0 0 4px', fontSize: 13 }}><b style={{ fontWeight: 600 }}>{euros(p.price_cents)}</b></p>
+      {!p.in_stock ? <button className="add" disabled style={{ color: 'var(--soft)', borderColor: 'var(--line2)', cursor: 'default' }}>Agotado</button>
+        : qty > 0 ? <Stepper value={qty} onChange={onQty} label={p.name} />
+        : <button className="add" onClick={() => onQty(1)} aria-label={`Añadir ${p.name}`}>Añadir</button>}
+    </div>
+  );
+}
+
+/** Promociones que se enseñan a las clientas: descuentos y packs activos que no han caducado */
+function usePromosPublicas() {
+  const { promotions, services, products, salon } = useSession();
+  const today = hoy(salon?.timezone);
+  return promotions.filter((p) => p.kind !== 'coupon' && noCaducada(p, today)
+    && p.items.every((it) => (it.service_id ? services.some((s) => s.id === it.service_id && s.visible) : products.some((x) => x.id === it.product_id && x.visible))));
+}
+
+function PromoCard({ p }: { p: Promotion }) {
+  const { services, products, salon } = useSession();
+  const booking = useBooking();
+  const nav = useNavigate();
+  const today = hoy(salon?.timezone);
+  const soon = p.starts_on && p.starts_on > today;
+  const onlyProducts = p.items.length > 0 && p.items.every((it) => it.product_id);
+  function addPack() {
+    p.items.forEach((it) => {
+      if (it.service_id && !booking.selected.includes(it.service_id)) booking.toggle(it.service_id);
+      if (it.product_id) { const cur = booking.products.find((x) => x.id === it.product_id)?.qty ?? 0; booking.setQty(it.product_id, Math.max(cur, 1)); }
+    });
+    nav('/servicios', { state: { tab: onlyProducts ? 'Productos' : undefined } });
+  }
+  const outOfStock = p.items.some((it) => it.product_id && !products.find((x) => x.id === it.product_id)?.in_stock);
+  return (
+    <div className={'promo' + (p.kind === 'pack' ? ' pack' : '')}>
+      <div className="row between"><span className="kind">{p.kind === 'pack' ? 'Pack' : 'Descuento'}</span><span className="ey sm soft">{soon ? fechasPromo(p) : p.ends_on ? fechasPromo({ starts_on: null, ends_on: p.ends_on }) : ''}</span></div>
+      <p className="sf" style={{ fontSize: 24, lineHeight: 1.1 }}>{p.name}</p>
+      <p style={{ margin: 0, fontSize: 15, fontWeight: 500 }}>{resumenPromo(p, services, products)}</p>
+      {p.description && <p className="muted" style={{ margin: 0, fontSize: 14 }}>{p.description}</p>}
+      {p.kind === 'pack'
+        ? <button className="btn sm" style={{ alignSelf: 'flex-start', marginTop: 4 }} disabled={outOfStock} onClick={addPack}>{outOfStock ? 'Agotado' : 'Añadir a mi cita'}</button>
+        : <button className="btn2 sm" style={{ alignSelf: 'flex-start', marginTop: 4 }} onClick={() => nav('/servicios', { state: { tab: onlyProducts ? 'Productos' : undefined } })}>{onlyProducts ? 'Ver productos' : 'Reservar'}</button>}
+      {soon && <p className="soft small" style={{ margin: 0 }}>Vale para citas a partir de esa fecha.</p>}
     </div>
   );
 }
@@ -134,6 +197,7 @@ export function Home() {
   const nav = useNavigate();
   const { upcoming, notices, load, appts } = useMine();
   const lastRejected = notices.find((n) => n.kind === 'rejected' && !n.read_at);
+  const promos = usePromosPublicas();
   const top = useMemo(() => {
     // Lo más reservado: los servicios que más aparecen en sus citas; si no hay, los primeros de cada categoría
     const seen = new Map<string, number>();
@@ -178,43 +242,64 @@ export function Home() {
           </div>
         ))}
       </div>
+      {promos.length > 0 && (
+        <div className="pad col gap12" style={{ paddingTop: 0 }}>
+          <h2 className="sf" style={{ fontSize: 24 }}>Promociones</h2>
+          {promos.slice(0, 4).map((p) => <PromoCard key={p.id} p={p} />)}
+        </div>
+      )}
     </>
   );
 }
 
-// ───────── Servicios (con «cesta») ─────────
+// ───────── Servicios y productos (con «cesta») ─────────
+const PROD_TAB = 'Productos';
 export function Services() {
-  const { services } = useSession();
+  const { services, products, promotions, salon } = useSession();
   const booking = useBooking();
   const nav = useNavigate();
+  const loc = useLocation();
   const visible = services.filter((s) => s.visible);
-  const cats = ['Todo', ...new Set(visible.map((s) => s.category))];
-  const [cat, setCat] = useState('Todo');
+  const prods = products.filter((p) => p.visible);
+  const cats = ['Todo', ...new Set(visible.map((s) => s.category)), ...(prods.length ? [PROD_TAB] : [])];
+  const [cat, setCat] = useState<string>((loc.state as { tab?: string } | null)?.tab ?? 'Todo');
+  const today = hoy(salon?.timezone);
   const chosen = visible.filter((s) => booking.selected.includes(s.id));
   const mins = chosen.reduce((a, s) => a + s.minutes, 0);
-  const cents = chosen.reduce((a, s) => a + s.price_cents, 0);
+  const units = booking.products.reduce((a, p) => a + p.qty, 0);
+  const est = cotizar({ services: chosen, products: conPrecio(booking.products, products), promos: promotions, day: booking.start ? parts(booking.start, salon?.timezone).date : today });
   return (
     <>
       <div className="pad" style={{ paddingBottom: 0 }}>
         {booking.rescheduleId && <p className="ey earth" style={{ marginBottom: 8 }}>Cambiando tu cita</p>}
-        <h1 className="sf" style={{ fontSize: 32, lineHeight: 1.05 }}>Nuestros servicios</h1>
-        <p className="muted" style={{ margin: '6px 0 0', fontSize: 14 }}>Añade todos los que quieras a tu cita.</p>
+        <h1 className="sf" style={{ fontSize: 32, lineHeight: 1.05 }}>{cat === PROD_TAB ? 'Nuestros productos' : 'Nuestros servicios'}</h1>
+        <p className="muted" style={{ margin: '6px 0 0', fontSize: 14 }}>{cat === PROD_TAB ? 'Te los preparamos para el día de tu cita y los pagas allí.' : 'Añade todos los que quieras a tu cita.'}</p>
       </div>
       <div className="tabs" role="tablist" style={{ padding: '8px 20px 0' }}>
         {cats.map((c) => <button key={c} role="tab" aria-selected={c === cat} className={'tab' + (c === cat ? ' on' : '')} onClick={() => setCat(c)}>{c}</button>)}
       </div>
       <div className="grid2" style={{ padding: '18px 20px 24px' }}>
-        {visible.filter((s) => cat === 'Todo' || s.category === cat).map((s) => (
-          <ServiceCard key={s.id} s={s} on={booking.selected.includes(s.id)} onToggle={() => booking.toggle(s.id)} />
-        ))}
+        {cat === PROD_TAB
+          ? prods.map((p) => (
+            <ProductCard key={p.id} p={p} qty={booking.products.find((x) => x.id === p.id)?.qty ?? 0} onQty={(n) => booking.setQty(p.id, n)}
+              deal={etiquetaDescuento('p', p.id, p.price_cents, promotions, today)} />
+          ))
+          : visible.filter((s) => cat === 'Todo' || s.category === cat).map((s) => (
+            <ServiceCard key={s.id} s={s} on={booking.selected.includes(s.id)} onToggle={() => booking.toggle(s.id)}
+              deal={etiquetaDescuento('s', s.id, s.price_cents, promotions, today)} />
+          ))}
       </div>
       <div className="foot">
         <div className="row between" style={{ alignItems: 'baseline' }}>
-          <span className="ey">Tu selección ({chosen.length})</span>
-          <span style={{ fontSize: 15 }}>{duracion(mins)} · <b style={{ fontWeight: 600 }}>{euros(cents)}</b></span>
+          <span className="ey">Tu selección ({chosen.length + units})</span>
+          <span style={{ fontSize: 15 }}>{mins > 0 && <>{duracion(mins)} · </>}
+            {est.discount_cents > 0 && <span className="strike">{euros(est.subtotal_cents)}</span>} <b style={{ fontWeight: 600 }}>{euros(est.total_cents)}</b></span>
         </div>
+        {!chosen.length && units > 0 && <p className="small soft" style={{ margin: 0 }}>Los productos van con una cita: añade al menos un servicio.</p>}
         <div className="row">
           {booking.rescheduleId && <button className="btn2" onClick={() => { booking.reset(); nav('/'); }}>Salir</button>}
+          {cat !== PROD_TAB && prods.length > 0 && chosen.length > 0 && !units
+            ? <button className="btn2" onClick={() => setCat(PROD_TAB)}>Productos</button> : null}
           <button className="btn grow" disabled={!chosen.length} onClick={() => nav('/hora')}>Elegir día y hora</button>
         </div>
       </div>
@@ -260,23 +345,54 @@ export function Slots() {
 
 // ───────── Resumen y confirmar ─────────
 export function Summary() {
-  const { api, salon, services } = useSession();
+  const { api, salon, services, products, promotions } = useSession();
   const booking = useBooking();
   const toast = useToast();
   const nav = useNavigate();
   const [busy, setBusy] = useState(false);
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [codeOpen, setCodeOpen] = useState(!!booking.code);
+  const [typed, setTyped] = useState(booking.code ?? '');
+  const [codeErr, setCodeErr] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
   useEffect(() => { if (!booking.start) nav('/hora', { replace: true }); }, []); // eslint-disable-line
+  const key = [booking.selected.join(), booking.products.map((p) => p.id + p.qty).join(), booking.start, booking.code].join('|');
+  useEffect(() => {
+    if (!booking.start || !salon) return;
+    let live = true;
+    api.quote(salon.id, booking.selected, booking.products, booking.start, booking.code, booking.rescheduleId)
+      .then((q) => {
+        if (!live) return;
+        // Un cupón que deja de valer (otra fecha, otros servicios…) se quita y se explica
+        if (q.coupon_error && booking.code) { setCodeErr(q.coupon_error); setCodeOpen(true); booking.setCode(null); return; }
+        setQuote(q);
+      })
+      .catch((e) => live && toast((e as Error).message, true));
+    return () => { live = false; };
+  }, [key]); // eslint-disable-line
   if (!booking.start || !salon) return null;
   const chosen = booking.selected.map((id) => services.find((s) => s.id === id)!).filter(Boolean);
+  const cart = booking.products.map((c) => ({ ...c, p: products.find((x) => x.id === c.id) })).filter((c) => c.p) as { id: string; qty: number; p: Product }[];
   const mins = chosen.reduce((a, s) => a + s.minutes, 0);
-  const cents = chosen.reduce((a, s) => a + s.price_cents, 0);
   const anyFrom = chosen.some((s) => s.price_from);
+  // Mientras llega el precio del servidor, la estimación de la app
+  const q = quote ?? cotizar({ services: chosen, products: conPrecio(booking.products, products), promos: promotions, day: parts(booking.start, salon.timezone).date });
+  async function applyCode() {
+    const c = normalizaCodigo(typed);
+    if (!c) return;
+    setChecking(true); setCodeErr(null);
+    try {
+      const r = await api.quote(salon!.id, booking.selected, booking.products, booking.start!, c, booking.rescheduleId);
+      if (r.coupon_error) setCodeErr(r.coupon_error);
+      else { booking.setCode(c); setQuote(r); toast('Cupón aplicado'); }
+    } catch (e) { toast((e as Error).message, true); } finally { setChecking(false); }
+  }
   async function confirm() {
     setBusy(true);
     try {
       let id = booking.rescheduleId;
-      if (id) await api.reschedule(id, booking.selected, booking.start!, booking.note);
-      else id = await api.book(salon!.id, booking.selected, booking.start!, booking.note);
+      if (id) await api.reschedule(id, booking.selected, booking.start!, booking.note, booking.products, booking.code ?? '');
+      else id = await api.book(salon!.id, booking.selected, booking.start!, booking.note, booking.products, booking.code);
       const changed = !!booking.rescheduleId;
       nav(`/hecho/${id}`, { replace: true, state: { changed } });
       booking.reset();
@@ -298,9 +414,41 @@ export function Summary() {
               <span style={{ fontWeight: 500 }}>{precio(s.price_cents, s.price_from)}</span>
             </div>
           ))}
-          <div className="row between" style={{ padding: '14px 0 4px', fontSize: 16, fontWeight: 600 }}><span>Total · {duracion(mins)}</span><span>{anyFrom ? 'desde ' : ''}{euros(cents)}</span></div>
-          <p className="soft" style={{ margin: 0, fontSize: 12 }}>Pagas en la peluquería.</p>
+          {cart.map((c) => (
+            <div key={c.id} className="line" style={{ fontSize: 15, alignItems: 'center' }}>
+              <span>{c.p.name}<span className="soft" style={{ display: 'block', fontSize: 12 }}>{euros(c.p.price_cents)} la unidad</span></span>
+              <span className="row gap12" style={{ alignItems: 'center' }}>
+                <Stepper small value={c.qty} onChange={(n) => booking.setQty(c.id, n)} label={c.p.name} />
+                <span style={{ fontWeight: 500, minWidth: 54, textAlign: 'right' }}>{euros(c.p.price_cents * c.qty)}</span>
+              </span>
+            </div>
+          ))}
+          {q.lines.map((l) => (
+            <div key={(l.promotion_id ?? '') + l.label} className="line disc" style={{ fontSize: 15 }}>
+              <span>{l.kind === 'pack' ? `Pack · ${l.label}` : l.label}</span>
+              <span className="row gap8" style={{ alignItems: 'center' }}>
+                <span style={{ fontWeight: 500 }}>−{euros(l.cents)}</span>
+                {l.kind === 'coupon' && <button className="btn3" style={{ minHeight: 32, padding: 0 }} aria-label="Quitar el cupón" onClick={() => { booking.setCode(null); setTyped(''); setQuote(null); }}>Quitar</button>}
+              </span>
+            </div>
+          ))}
+          <div className="row between" style={{ padding: '14px 0 4px', fontSize: 16, fontWeight: 600 }}>
+            <span>Total · {duracion(mins)}</span>
+            <span>{q.discount_cents > 0 && <span className="strike" style={{ marginRight: 6 }}>{euros(q.subtotal_cents)}</span>}{anyFrom ? 'desde ' : ''}{euros(q.total_cents)}</span>
+          </div>
+          <p className="soft" style={{ margin: 0, fontSize: 12 }}>Pagas en la peluquería{cart.length ? ' (también los productos)' : ''}.</p>
         </div>
+        {!booking.code && (codeOpen ? (
+          <div className="col gap8">
+            <label htmlFor="cupon" className="ey">Código de descuento</label>
+            <div className="row gap8">
+              <input id="cupon" className="box grow" style={{ textTransform: 'uppercase' }} autoCapitalize="characters" autoCorrect="off" maxLength={24}
+                value={typed} onChange={(e) => { setTyped(e.target.value); setCodeErr(null); }} onKeyDown={(e) => e.key === 'Enter' && applyCode()} />
+              <button className="btn2 sm" disabled={checking || !typed.trim()} onClick={applyCode}>{checking ? '…' : 'Aplicar'}</button>
+            </div>
+            {codeErr && <p className="small bad" role="alert" style={{ margin: 0 }}>{codeErr}</p>}
+          </div>
+        ) : <button className="btn3" style={{ alignSelf: 'flex-start', paddingLeft: 0 }} onClick={() => setCodeOpen(true)}>¿Tienes un código de descuento?</button>)}
         <label htmlFor="nota" className="ey">Nota para la peluquera (opcional)</label>
         <textarea id="nota" className="box" maxLength={300} placeholder="Traigo foto de referencia…" value={booking.note} onChange={(e) => booking.setNote(e.target.value)} />
         <p className="soft small" style={{ margin: 0 }}>Puedes cambiarla o cancelarla hasta {salon.cancel_hours} h antes desde la app.</p>
@@ -329,7 +477,8 @@ export function Done() {
         <h1 className="sf" style={{ fontSize: 34, lineHeight: 1.05 }}>{diaLargo(a.starts_at, salon.timezone).replace(/^./, (c) => c.toUpperCase())}<br /><i>a las {hora(a.starts_at, salon.timezone)}</i></h1>
       </div>
       <div className="pad col gap12 center" style={{ paddingTop: 24 }}>
-        <p className="muted" style={{ margin: 0 }}>{a.services.map((s) => s.name).join(', ')}<br />{duracion(a.minutes)} · {euros(a.price_cents)}</p>
+        <p className="muted" style={{ margin: 0 }}>{textoCita(a)}<br />{duracion(a.minutes)} · {euros(a.price_cents)}<span className="disc">{ahorro(a)}</span></p>
+        {(a.products ?? []).length > 0 && <p className="soft small" style={{ margin: 0 }}>Te tendremos los productos preparados. Los pagas en la peluquería.</p>}
         <button className="btn2 block" onClick={() => downloadIcs({ start: a.starts_at, minutes: a.minutes, title: `Peluquería ${salon.name}`, where: salon.address ?? salon.name, desc: a.services.map((s) => s.name).join(', ') })}>Añadir a mi calendario</button>
         <Link to="/" className="btn block">Volver al inicio</Link>
       </div>
@@ -355,7 +504,7 @@ export function MyAppointments() {
         <div key={a.id} className="line" style={{ alignItems: 'flex-start' }}>
           <div>
             <p style={{ margin: 0, fontSize: 15 }}>{diaHora(a.starts_at, salon.timezone)}</p>
-            <p className="soft" style={{ margin: '3px 0 0', fontSize: 13 }}>{a.services.map((s) => s.name).join(', ')}</p>
+            <p className="soft" style={{ margin: '3px 0 0', fontSize: 13 }}>{textoCita(a)}</p>
             {a.status === 'rejected' && a.reject_reason && <p className="small muted" style={{ margin: '3px 0 0' }}>Motivo: {a.reject_reason}</p>}
           </div>
           <span className={'tag ' + a.status}>{ESTADO[a.status]}</span>

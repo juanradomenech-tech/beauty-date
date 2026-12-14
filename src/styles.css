@@ -141,3 +141,20 @@ label.ey { display: block; }
 .scrollx { overflow-x: auto; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
 .num { font: 400 40px var(--serif); line-height: 1.1; margin: 4px 0 0; }
+
+/* Productos y promociones */
+.badge.l { left: 8px; right: auto; background: var(--earth); }
+.badge.out { background: #fff; color: var(--muted); border: 1px solid var(--line2); }
+.stepper { display: flex; align-items: center; justify-content: space-between; min-height: 44px; border: 1px solid var(--ink); border-radius: 2px; }
+.stepper button { width: 44px; min-height: 42px; border: 0; background: none; font: 400 20px var(--sans); cursor: pointer; }
+.stepper button:disabled { color: #c9c2be; cursor: default; }
+.stepper span { font: 500 15px var(--sans); }
+.stepper.sm { min-height: 36px; width: 120px; }
+.stepper.sm button { width: 36px; min-height: 34px; }
+.strike { text-decoration: line-through; color: var(--soft); font-weight: 400; }
+.promo { border: 1px solid var(--line2); padding: 18px; display: flex; flex-direction: column; gap: 8px; }
+.promo.pack { background: var(--nude); border-color: var(--nude); }
+.disc { color: var(--earth); }
+.kind { display: inline-block; font: 500 10px var(--sans); letter-spacing: 0.14em; text-transform: uppercase; padding: 3px 7px; background: var(--nude); color: #7a4636; }
+.kind.coupon { background: var(--ink); color: #fff; }
+.kind.off { background: #f0f0f0; color: #666; }

@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import { diaHora, duracion, duracionCorta, ESTADO, euros, fechaLarga, hora, hoy, instante, isoDow, parts, sumaDias, telefonoBonito, telefonoE164 } from '../../lib/format';
 import { useSession } from '../../lib/session';
-import type { Appointment, Client, Closure, Hours, Notice, Service } from '../../lib/types';
-import { DemoBar, Icon, Logo, Sheet, SlotPicker, Spinner, useToast } from '../../components/ui';
+import type { Appointment, CartProduct, Client, Closure, Hours, Notice, Product, PromoItem, PromoKind, Promotion, Service } from '../../lib/types';
+import { cotizar, conPrecio, fechasPromo, normalizaCodigo, resumenPromo } from '../../lib/precios';
+import { DemoBar, Icon, Logo, Sheet, SlotPicker, Spinner, Stepper, useToast } from '../../components/ui';
+import { textoCita } from '../client/Client';
 
 type PanelCtx = { openNew: (date?: string) => void; tick: number };
 const usePanel = () => useOutletContext<PanelCtx>();
@@ -43,6 +45,8 @@ export function PanelLayout() {
           <NavLink to="/panel/avisos">Avisos{unread > 0 && <span className="tag change_pending" style={{ marginLeft: 8 }}>{unread}</span>}</NavLink>
           <NavLink to="/panel/clientas">Clientas</NavLink>
           <NavLink to="/panel/servicios">Servicios</NavLink>
+          <NavLink to="/panel/productos">Productos</NavLink>
+          <NavLink to="/panel/promociones">Promociones</NavLink>
           <NavLink to="/panel/horario">Horario</NavLink>
           <NavLink to="/panel/resumen">Resumen</NavLink>
           <NavLink to="/panel/ajustes">Ajustes</NavLink>
@@ -127,7 +131,7 @@ export function Agenda() {
                       <span className="t"><span style={{ display: 'block', font: '400 22px var(--serif)' }}>{hora(a.starts_at, tz)}</span><span className="small muted" style={{ whiteSpace: 'nowrap' }}>{duracionCorta(a.minutes)}</span></span>
                       <span className="grow">
                         <span style={{ display: 'block', fontSize: 16, fontWeight: 500 }}>{a.client?.name ?? 'Clienta'}</span>
-                        <span style={{ display: 'block', fontSize: 14, color: '#4a4340', marginTop: 2 }}>{a.services.map((x) => x.name).join(', ')}</span>
+                        <span style={{ display: 'block', fontSize: 14, color: '#4a4340', marginTop: 2 }}>{textoCita(a)}</span>
                         {a.note && <span className="small soft" style={{ display: 'block', marginTop: 4 }}>«{a.note}»</span>}
                         {a.created_by === 'salon' && <span className="small soft" style={{ display: 'block', marginTop: 2 }}>Cita creada por ti</span>}
                       </span>
@@ -177,7 +181,7 @@ function Detail({ a, onChanged, onDeleted }: { a: Appointment; onChanged: () => 
       {phone && <p style={{ margin: 0, fontSize: 15 }}>{telefonoBonito(phone)} · <a href={`tel:${phone}`}>Llamar</a> · <a href={`https://wa.me/${phone.replace('+', '')}`} target="_blank" rel="noreferrer">WhatsApp</a></p>}
       {(a.client?.no_shows ?? 0) > 0 && <p className="small bad" style={{ margin: 0 }}>No se presentó {a.client!.no_shows} {a.client!.no_shows === 1 ? 'vez' : 'veces'}</p>}
       <p style={{ margin: 0, fontSize: 16 }}><b style={{ fontWeight: 600 }}>{diaHora(a.starts_at, tz)}</b> · {duracion(a.minutes)} · <b style={{ fontWeight: 600 }}>{euros(a.price_cents)}</b></p>
-      <p style={{ margin: 0 }}>{a.services.map((s) => s.name).join(', ')}</p>
+      <Desglose a={a} />
       <span className={'tag ' + a.status} style={{ alignSelf: 'flex-start' }}>{ESTADO[a.status]}{a.status === 'change_pending' ? ` (esperando a ${name})` : ''}</span>
       {a.prev_starts_at && <p className="small muted" style={{ margin: 0 }}>Hora anterior: {diaHora(a.prev_starts_at, tz)}</p>}
       {a.note && <div className="nudebox" style={{ padding: '10px 12px', fontSize: 14 }}><b style={{ fontWeight: 600 }}>Nota de la clienta:</b> {a.note}</div>}
@@ -223,26 +227,69 @@ function Detail({ a, onChanged, onDeleted }: { a: Appointment; onChanged: () => 
         </div>
       )}
       {mode === 'change' && <ChangeForm a={a} services={services} busy={busy} onCancel={() => setMode(null)}
-        onSave={(start, ids) => run(() => api.salonChange(a.id, start, ids), hasApp ? `Cambio guardado. ${name} puede aceptarlo o cancelar.` : 'Cambio guardado.')} />}
+        onSave={(start, ids, prods) => run(() => api.salonChange(a.id, start, ids, prods), hasApp ? `Cambio guardado. ${name} puede aceptarlo o cancelar.` : 'Cambio guardado.')} />}
     </div>
   );
 }
 
-function ChangeForm({ a, services, busy, onSave, onCancel }: { a: Appointment; services: Service[]; busy: boolean; onSave: (start: string, ids: string[] | null) => void; onCancel: () => void }) {
-  const { salon } = useSession();
+/** Servicios, productos, descuentos y total de una cita */
+function Desglose({ a }: { a: Appointment }) {
+  const row = { fontSize: 14, padding: '6px 0' };
+  return (
+    <div className="col" style={{ borderTop: '1px solid var(--line)' }}>
+      {a.services.map((s) => <div key={'s' + s.position} className="line" style={row}><span>{s.name}</span><span>{euros(s.price_cents)}</span></div>)}
+      {(a.products ?? []).map((p) => <div key={'p' + p.position} className="line" style={row}><span>{p.name}{p.qty > 1 ? ` ×${p.qty}` : ''} <span className="soft small">· producto</span></span><span>{euros(p.price_cents * p.qty)}</span></div>)}
+      {(a.discounts ?? []).map((d) => <div key={'d' + d.position} className="line disc" style={row}><span>{d.kind === 'pack' ? 'Pack · ' : ''}{d.label}</span><span>−{euros(d.cents)}</span></div>)}
+      {(a.discounts ?? []).length > 0 && <div className="row between" style={{ fontSize: 14, fontWeight: 600, padding: '6px 0' }}><span>A cobrar</span><span>{euros(a.price_cents)}</span></div>}
+    </div>
+  );
+}
+
+/** Productos con unidades (en el panel se pueden añadir también los ocultos o agotados) */
+function ProductPicker({ value, onChange, products }: { value: CartProduct[]; onChange: (v: CartProduct[]) => void; products: Product[] }) {
+  if (!products.length) return <p className="muted small" style={{ margin: 0 }}>Aún no hay productos. Créalos en Productos.</p>;
+  const set = (id: string, qty: number) => {
+    const q = Math.max(0, Math.min(10, qty));
+    onChange(!q ? value.filter((x) => x.id !== id) : value.some((x) => x.id === id) ? value.map((x) => (x.id === id ? { ...x, qty: q } : x)) : [...value, { id, qty: q }]);
+  };
+  return (
+    <div className="col">
+      {products.map((p) => {
+        const qty = value.find((x) => x.id === p.id)?.qty ?? 0;
+        return (
+          <div key={p.id} className="line" style={{ padding: '8px 0', alignItems: 'center' }}>
+            <span>{p.name}{!p.in_stock && <span className="soft small"> (agotado)</span>}{!p.visible && <span className="soft small"> (oculto)</span>}<span className="soft small" style={{ display: 'block' }}>{euros(p.price_cents)}</span></span>
+            {qty ? <Stepper small value={qty} onChange={(n) => set(p.id, n)} label={p.name} /> : <button className="btn2 sm" style={{ minHeight: 36 }} onClick={() => set(p.id, 1)} aria-label={`Añadir ${p.name}`}>Añadir</button>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function ChangeForm({ a, services, busy, onSave, onCancel }: { a: Appointment; services: Service[]; busy: boolean; onSave: (start: string, ids: string[] | null, prods: CartProduct[] | null) => void; onCancel: () => void }) {
+  const { salon, products } = useSession();
   const orig = a.services.map((s) => s.service_id!).filter(Boolean);
+  const origP = (a.products ?? []).filter((p) => p.product_id).map((p) => ({ id: p.product_id!, qty: p.qty }));
   const [ids, setIds] = useState<string[]>(orig);
+  const [prods, setProds] = useState<CartProduct[]>(origP);
   const [start, setStart] = useState<string | null>(null);
   const same = ids.join() === orig.join();
+  const sameP = JSON.stringify(prods) === JSON.stringify(origP);
+  const units = prods.reduce((x, p) => x + p.qty, 0);
   return (
     <div className="col gap12">
       <details>
         <summary className="ey" style={{ cursor: 'pointer', padding: '8px 0' }}>Servicios ({ids.length})</summary>
         <ServicePicker ids={ids} onChange={(v) => { setIds(v); setStart(null); }} services={services} />
       </details>
+      <details>
+        <summary className="ey" style={{ cursor: 'pointer', padding: '8px 0' }}>Productos ({units})</summary>
+        <ProductPicker value={prods} onChange={setProds} products={products} />
+      </details>
       <TimeChooser ids={ids} exclude={a.id} initialDay={parts(a.starts_at, salon!.timezone).date} value={start} onChange={setStart} />
       <div className="row wrap">
-        <button className="btn sm" disabled={busy || !start || !ids.length} onClick={() => onSave(start!, same ? null : ids)}>Guardar y avisar</button>
+        <button className="btn sm" disabled={busy || !start || !ids.length} onClick={() => onSave(start!, same ? null : ids, sameP ? null : prods)}>Guardar y avisar</button>
         <button className="btn2 sm" onClick={onCancel}>Volver</button>
       </div>
     </div>
@@ -298,9 +345,10 @@ function TimeChooser({ ids, exclude, initialDay, value, onChange }: { ids: strin
 
 // ───────── Nueva cita (clientas que llaman) ─────────
 function NewAppointment({ day, onClose, onDone }: { day: string; onClose: () => void; onDone: () => void }) {
-  const { api, salon, services } = useSession();
+  const { api, salon, services, products, promotions } = useSession();
   const toast = useToast();
   const [clients, setClients] = useState<Client[]>([]);
+  const [prods, setProds] = useState<CartProduct[]>([]);
   const [q, setQ] = useState('');
   const [client, setClient] = useState<Client | null>(null);
   const [isNew, setIsNew] = useState(false);
@@ -318,7 +366,7 @@ function NewAppointment({ day, onClose, onDone }: { day: string; onClose: () => 
     if (phone && !telefonoE164(phone)) return toast('Revisa el móvil', true);
     setBusy(true);
     try {
-      await api.salonCreate(salon!.id, client ? { clientId: client.id } : { clientId: null, name, phone }, ids, start!, note);
+      await api.salonCreate(salon!.id, client ? { clientId: client.id } : { clientId: null, name, phone }, ids, start!, note, prods);
       toast('Cita creada'); onDone();
     } catch (e) { toast((e as Error).message, true); setBusy(false); }
   }
@@ -342,8 +390,16 @@ function NewAppointment({ day, onClose, onDone }: { day: string; onClose: () => 
       )}
       <p className="ey" style={{ marginTop: 8 }}>2 · Servicios {ids.length > 0 && <span className="soft">· {duracion(mins)}</span>}</p>
       <ServicePicker ids={ids} onChange={(v) => { setIds(v); setStart(null); }} services={services} />
+      <details>
+        <summary className="ey" style={{ cursor: 'pointer', padding: '8px 0' }}>Productos (opcional){prods.length ? ` · ${prods.reduce((x, p) => x + p.qty, 0)}` : ''}</summary>
+        <ProductPicker value={prods} onChange={setProds} products={products} />
+      </details>
       <p className="ey" style={{ marginTop: 8 }}>3 · Día y hora</p>
       <TimeChooser ids={ids} exclude={null} initialDay={day} value={start} onChange={setStart} />
+      {ids.length > 0 && (() => {
+        const q = cotizar({ services: services.filter((x) => ids.includes(x.id)), products: conPrecio(prods, products), promos: promotions, day: start ? parts(start, salon!.timezone).date : day });
+        return <p style={{ margin: 0, fontSize: 15 }}>Total: {q.discount_cents > 0 && <span className="strike">{euros(q.subtotal_cents)}</span>} <b style={{ fontWeight: 600 }}>{euros(q.total_cents)}</b>{q.lines.length > 0 && <span className="soft small"> ({q.lines.map((l) => l.label).join(', ')})</span>}</p>;
+      })()}
       <label htmlFor="nn" className="ey" style={{ marginTop: 8 }}>Nota (opcional)</label>
       <textarea id="nn" className="box" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
       <button className="btn block" disabled={busy || !start || !ids.length || (!client && !name.trim())} onClick={create}>Crear cita{start ? ` · ${diaHora(start, salon!.timezone)}` : ''}</button>
@@ -522,6 +578,258 @@ function ServiceSheet({ s, cats, onClose, onSaved }: { s: Partial<Service>; cats
   );
 }
 
+// ───────── Productos ─────────
+export function ProductsAdmin() {
+  const { api, salon, products, reloadCatalog } = useSession();
+  const toast = useToast();
+  const [edit, setEdit] = useState<Partial<Product> | null>(null);
+  const cats = [...new Set(products.map((p) => p.category))];
+  async function move(p: Product, dir: -1 | 1) {
+    const i = products.indexOf(p), j = i + dir;
+    if (j < 0 || j >= products.length) return;
+    const o = products[j];
+    await Promise.all([api.saveProduct({ ...p, position: o.position }), api.saveProduct({ ...o, position: p.position === o.position ? p.position + dir : p.position })]);
+    reloadCatalog();
+  }
+  async function patch(p: Product, ch: Partial<Product>, msg: string) { try { await api.saveProduct({ ...p, ...ch }); await reloadCatalog(); toast(msg); } catch (e) { toast((e as Error).message, true); } }
+  return (
+    <>
+      <div className="row wrap between" style={{ alignItems: 'flex-end' }}>
+        <div><p className="ey">Productos</p><h1 className="sf" style={{ fontSize: 34, marginTop: 6 }}>Catálogo</h1></div>
+        <button className="btn2 sm" onClick={() => setEdit({ salon_id: salon!.id, name: '', brand: '', category: cats[0] ?? '', description: '', price_cents: 0, in_stock: true, visible: true, position: (products[products.length - 1]?.position ?? 0) + 1 })}>+ Nuevo producto</button>
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>Las clientas los añaden a su cita desde «Reservar» y los pagan en la peluquería. Si se acaba uno, márcalo como agotado.</p>
+      {!products.length ? <div className="card"><p className="muted" style={{ margin: 0 }}>Aún no hay productos. Crea el primero con «+ Nuevo producto».</p></div> : (
+        <div className="scrollx">
+          <table className="tb">
+            <thead><tr><th>Producto</th><th>Categoría</th><th>Precio</th><th>Existencias</th><th>Visible</th><th>Orden</th></tr></thead>
+            <tbody>
+              {products.map((p, i) => (
+                <tr key={p.id}>
+                  <td><button className="btn3" style={{ padding: 0, color: 'var(--ink)', textAlign: 'left', fontWeight: 500 }} onClick={() => setEdit(p)}>{p.name}</button>{p.brand && <span className="soft small" style={{ display: 'block' }}>{p.brand}</span>}</td>
+                  <td>{p.category}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{euros(p.price_cents)}</td>
+                  <td><button className="btn3" style={{ padding: 0, color: p.in_stock ? undefined : 'var(--bad)' }} onClick={() => patch(p, { in_stock: !p.in_stock }, p.in_stock ? 'Marcado como agotado' : 'Disponible otra vez')}>{p.in_stock ? 'Hay' : 'Agotado'}</button></td>
+                  <td><button className="btn3" style={{ padding: 0 }} onClick={() => patch(p, { visible: !p.visible }, p.visible ? 'Oculto para las clientas' : 'Visible para las clientas')}>{p.visible ? 'Sí' : 'Oculto'}</button></td>
+                  <td style={{ whiteSpace: 'nowrap' }}><button className="chip" style={{ minHeight: 36 }} disabled={i === 0} aria-label={`Subir ${p.name}`} onClick={() => move(p, -1)}>↑</button> <button className="chip" style={{ minHeight: 36 }} disabled={i === products.length - 1} aria-label={`Bajar ${p.name}`} onClick={() => move(p, 1)}>↓</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {edit && <ProductSheet p={edit} cats={cats} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reloadCatalog(); }} />}
+    </>
+  );
+}
+
+const centimos = (txt: string) => Math.round(parseFloat(txt.replace(',', '.')) * 100);
+const aTexto = (c: number | null | undefined) => (c != null ? String(c / 100).replace('.', ',') : '');
+const CHECK = { width: 20, height: 20, accentColor: '#111' } as const;
+
+function ProductSheet({ p, cats, onClose, onSaved }: { p: Partial<Product>; cats: string[]; onClose: () => void; onSaved: () => void }) {
+  const { api, salon } = useSession();
+  const toast = useToast();
+  const [f, setF] = useState({ name: p.name ?? '', brand: p.brand ?? '', category: p.category ?? '', description: p.description ?? '', price: aTexto(p.price_cents), in_stock: p.in_stock ?? true, visible: p.visible ?? true });
+  const [del, setDel] = useState(false);
+  async function save() {
+    const cents = centimos(f.price);
+    if (!f.name.trim() || !f.category.trim()) return toast('Escribe el nombre y la categoría', true);
+    if (!(cents >= 0 && cents <= 100000)) return toast('Revisa el precio', true);
+    try {
+      await api.saveProduct({ ...p, salon_id: salon!.id, name: f.name.trim(), brand: f.brand.trim() || null, category: f.category.trim(), description: f.description.trim() || null, price_cents: cents, in_stock: f.in_stock, visible: f.visible });
+      toast('Producto guardado'); onSaved();
+    } catch (e) { toast((e as Error).message, true); }
+  }
+  return (
+    <Sheet title={p.id ? 'Editar producto' : 'Nuevo producto'} onClose={onClose}>
+      <label className="ey" htmlFor="pn">Nombre</label>
+      <input id="pn" className="box" value={f.name} maxLength={60} onChange={(e) => setF({ ...f, name: e.target.value })} />
+      <div className="row gap12">
+        <div className="grow col gap8"><label className="ey" htmlFor="pb">Marca (opcional)</label><input id="pb" className="box" value={f.brand} maxLength={40} onChange={(e) => setF({ ...f, brand: e.target.value })} /></div>
+        <div className="grow col gap8"><label className="ey" htmlFor="pc">Categoría</label><input id="pc" className="box" list="pcats" value={f.category} maxLength={30} placeholder="Cuidado" onChange={(e) => setF({ ...f, category: e.target.value })} /></div>
+      </div>
+      <datalist id="pcats">{cats.map((c) => <option key={c} value={c} />)}</datalist>
+      <label className="ey" htmlFor="pd">Descripción (opcional)</label>
+      <textarea id="pd" className="box" maxLength={200} placeholder="Para pelo seco o teñido. 300 ml." value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
+      <label className="ey" htmlFor="pp">Precio (€)</label>
+      <input id="pp" className="box" inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} style={{ maxWidth: 160 }} />
+      <label className="row gap8"><input type="checkbox" checked={f.in_stock} onChange={(e) => setF({ ...f, in_stock: e.target.checked })} style={CHECK} /> Hay existencias (si no, sale como «Agotado»)</label>
+      <label className="row gap8"><input type="checkbox" checked={f.visible} onChange={(e) => setF({ ...f, visible: e.target.checked })} style={CHECK} /> Visible para las clientas</label>
+      <button className="btn" onClick={save}>Guardar</button>
+      {p.id && !del && <button className="btn3" style={{ color: 'var(--bad)' }} onClick={() => setDel(true)}>Borrar producto</button>}
+      {del && <button className="btn danger" onClick={async () => { try { await api.deleteProduct(p.id!); toast('Producto borrado'); onSaved(); } catch (e) { toast((e as Error).message, true); } }}>Sí, borrar (las citas lo conservan y sale de sus promociones)</button>}
+    </Sheet>
+  );
+}
+
+// ───────── Promociones ─────────
+const TIPOS: Record<PromoKind, { t: string; d: string }> = {
+  discount: { t: 'Descuento', d: 'Un % o unos euros menos en lo que elijas (o en todo). Se aplica solo.' },
+  pack: { t: 'Pack', d: 'Varios servicios o productos juntos por un precio. Se aplica solo si la clienta los elige todos.' },
+  coupon: { t: 'Cupón', d: 'Un código que la clienta escribe al reservar. Solo lo conoce quien se lo des.' },
+};
+
+function estadoPromo(p: Promotion, today: string): { t: string; c: string } {
+  if (!p.active) return { t: 'Pausada', c: 'cancelled' };
+  if (p.ends_on && p.ends_on < today) return { t: 'Caducada', c: 'no_show' };
+  if (p.starts_on && p.starts_on > today) return { t: 'Programada', c: 'change_pending' };
+  return { t: 'Activa', c: 'confirmed' };
+}
+
+export function PromotionsAdmin() {
+  const { api, salon, services, products, promotions, reloadCatalog } = useSession();
+  const [edit, setEdit] = useState<Partial<Promotion> | null>(null);
+  const [uses, setUses] = useState<Record<string, number>>({});
+  useEffect(() => { if (salon) api.couponUses(salon.id).then(setUses).catch(() => {}); }, [api, salon, promotions]);
+  const today = hoy(salon!.timezone);
+  const order = { Activa: 0, Programada: 1, Pausada: 2, Caducada: 3 } as Record<string, number>;
+  const list = [...promotions].sort((a, b) => order[estadoPromo(a, today).t] - order[estadoPromo(b, today).t] || b.created_at.localeCompare(a.created_at));
+  return (
+    <>
+      <div className="row wrap between" style={{ alignItems: 'flex-end' }}>
+        <div><p className="ey">Promociones</p><h1 className="sf" style={{ fontSize: 34, marginTop: 6 }}>Descuentos, packs y cupones</h1></div>
+        <button className="btn2 sm" onClick={() => setEdit({ salon_id: salon!.id, kind: 'discount', name: '', percent: 10, active: true, once_per_client: true, items: [] })}>+ Nueva promoción</button>
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>Los descuentos y los packs se aplican solos y las clientas los ven en Inicio. Los cupones solo valen con su código. Si a una cosa le tocan dos descuentos, se queda con el mejor; el cupón se suma al final.</p>
+      {!list.length ? <div className="card"><p className="muted" style={{ margin: 0 }}>Aún no hay promociones.</p></div> : (
+        <div className="col gap8">
+          {list.map((p) => {
+            const e = estadoPromo(p, today);
+            const n = uses[p.id] ?? 0;
+            return (
+              <button key={p.id} className="cita" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6, textAlign: 'left', padding: 16 }} onClick={() => setEdit(p)} aria-label={`${TIPOS[p.kind].t} ${p.name}, ${e.t}`}>
+                <span className="row between"><span className={'kind' + (p.kind === 'coupon' ? ' coupon' : '')}>{TIPOS[p.kind].t}</span><span className={'tag ' + e.c}>{e.t}</span></span>
+                <span className="sf" style={{ fontSize: 22, lineHeight: 1.15 }}>{p.name}</span>
+                <span style={{ fontSize: 15 }}>{p.kind === 'coupon' && <><b style={{ fontWeight: 600, letterSpacing: '0.06em' }}>{p.code}</b> · </>}{resumenPromo(p, services, products)}</span>
+                <span className="soft small">{fechasPromo(p) || 'Sin fechas'}{p.kind === 'coupon' ? ` · Usos: ${n}${p.max_uses ? ` de ${p.max_uses}` : ''}${p.once_per_client ? ' · una vez por clienta' : ''}` : ''}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {edit && <PromotionSheet p={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reloadCatalog(); }} />}
+    </>
+  );
+}
+
+function ItemPicker({ items, onChange }: { items: PromoItem[]; onChange: (v: PromoItem[]) => void }) {
+  const { services, products } = useSession();
+  const has = (it: PromoItem) => items.some((x) => (it.service_id ? x.service_id === it.service_id : x.product_id === it.product_id));
+  const flip = (it: PromoItem) => onChange(has(it) ? items.filter((x) => !(it.service_id ? x.service_id === it.service_id : x.product_id === it.product_id)) : [...items, it]);
+  const Row = ({ it, name, price, extra }: { it: PromoItem; name: string; price: number; extra?: string }) => (
+    <label className="line" style={{ cursor: 'pointer', padding: '9px 0', alignItems: 'center' }}>
+      <span className="row gap12"><input type="checkbox" checked={has(it)} onChange={() => flip(it)} style={CHECK} /><span>{name}{extra && <span className="soft small"> {extra}</span>}</span></span>
+      <span className="soft">{euros(price)}</span>
+    </label>
+  );
+  return (
+    <div className="col">
+      <p className="ey sm soft" style={{ marginTop: 6 }}>Servicios</p>
+      {services.map((s) => <Row key={s.id} it={{ service_id: s.id, product_id: null }} name={s.name} price={s.price_cents} extra={s.visible ? undefined : '(oculto)'} />)}
+      {products.length > 0 && <p className="ey sm soft" style={{ marginTop: 14 }}>Productos</p>}
+      {products.map((p) => <Row key={p.id} it={{ service_id: null, product_id: p.id }} name={p.name} price={p.price_cents} extra={p.visible ? undefined : '(oculto)'} />)}
+    </div>
+  );
+}
+
+function PromotionSheet({ p, onClose, onSaved }: { p: Partial<Promotion>; onClose: () => void; onSaved: () => void }) {
+  const { api, salon, services, products } = useSession();
+  const toast = useToast();
+  const [kind, setKind] = useState<PromoKind>(p.kind ?? 'discount');
+  const [f, setF] = useState({
+    name: p.name ?? '', description: p.description ?? '', code: p.code ?? '',
+    unit: (p.amount_cents != null ? 'eur' : 'pct') as 'pct' | 'eur',
+    value: p.amount_cents != null ? aTexto(p.amount_cents) : p.percent != null ? String(p.percent) : '',
+    pack: aTexto(p.pack_price_cents), from: p.starts_on ?? '', to: p.ends_on ?? '',
+    max: p.max_uses != null ? String(p.max_uses) : '', once: p.once_per_client ?? true, active: p.active ?? true,
+  });
+  const [items, setItems] = useState<PromoItem[]>(p.items ?? []);
+  const [scope, setScope] = useState<'all' | 'some'>((p.items ?? []).length ? 'some' : 'all');
+  const [del, setDel] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const before = items.reduce((a, it) => a + ((it.service_id ? services.find((s) => s.id === it.service_id) : products.find((x) => x.id === it.product_id))?.price_cents ?? 0), 0);
+  async function save() {
+    const row: Partial<Promotion> & { salon_id: string; kind: PromoKind } = {
+      id: p.id, salon_id: salon!.id, kind, name: f.name.trim(), description: f.description.trim() || null,
+      starts_on: f.from || null, ends_on: f.to || null, active: f.active, items: kind === 'pack' || scope === 'some' ? items : [],
+    };
+    if (!row.name) return toast('Escribe el nombre de la promoción', true);
+    if (kind === 'pack') {
+      const c = centimos(f.pack);
+      if (items.length < 2) return toast('Elige al menos 2 servicios o productos para el pack', true);
+      if (!(c >= 0)) return toast('Escribe el precio del pack', true);
+      if (c >= before) return toast(`El pack tiene que costar menos de ${euros(before)} (lo que cuestan por separado)`, true);
+      row.pack_price_cents = c;
+    } else {
+      if (f.unit === 'pct') { const n = parseInt(f.value, 10); if (!(n >= 1 && n <= 100)) return toast('El descuento va del 1 al 100 %', true); row.percent = n; row.amount_cents = null; }
+      else { const c = centimos(f.value); if (!(c >= 1)) return toast('Escribe cuántos euros de descuento', true); row.amount_cents = c; row.percent = null; }
+      if (scope === 'some' && !items.length) return toast('Elige a qué se aplica, o marca «A todo»', true);
+    }
+    if (kind === 'coupon') {
+      row.code = normalizaCodigo(f.code);
+      if (!/^[A-Z0-9-]{3,20}$/.test(row.code)) return toast('El código lleva de 3 a 20 letras (sin acentos ni ñ), números o guiones', true);
+      const m = f.max.trim() ? parseInt(f.max, 10) : null;
+      if (m != null && !(m >= 1)) return toast('Revisa los usos máximos', true);
+      row.max_uses = m; row.once_per_client = f.once;
+    }
+    setBusy(true);
+    try { await api.savePromotion(row); toast('Promoción guardada'); onSaved(); } catch (e) { toast((e as Error).message, true); setBusy(false); }
+  }
+  return (
+    <Sheet title={p.id ? 'Editar promoción' : 'Nueva promoción'} onClose={onClose}>
+      <p className="ey">Tipo</p>
+      <div className="row gap8">{(Object.keys(TIPOS) as PromoKind[]).map((k) => <button key={k} className={'chip grow' + (k === kind ? ' on' : '')} aria-pressed={k === kind} onClick={() => setKind(k)}>{TIPOS[k].t}</button>)}</div>
+      <p className="muted small" style={{ margin: 0 }}>{TIPOS[kind].d}</p>
+      <label className="ey" htmlFor="pmn">Nombre</label>
+      <input id="pmn" className="box" value={f.name} maxLength={60} placeholder={kind === 'pack' ? 'Corte + hidratación' : kind === 'coupon' ? 'Bienvenida' : 'Mechas de invierno'} onChange={(e) => setF({ ...f, name: e.target.value })} />
+      {kind === 'coupon' && <>
+        <label className="ey" htmlFor="pmc">Código</label>
+        <input id="pmc" className="box" value={f.code} maxLength={20} placeholder="BIENVENIDA" style={{ textTransform: 'uppercase', letterSpacing: '0.08em' }} autoCapitalize="characters" onChange={(e) => setF({ ...f, code: e.target.value })} />
+      </>}
+      {kind === 'pack' ? <>
+        <p className="ey">Qué lleva el pack</p>
+        <ItemPicker items={items} onChange={setItems} />
+        <label className="ey" htmlFor="pmp">Precio del pack (€)</label>
+        <input id="pmp" className="box" inputMode="decimal" value={f.pack} style={{ maxWidth: 160 }} onChange={(e) => setF({ ...f, pack: e.target.value })} />
+        {items.length >= 2 && <p className="small muted" style={{ margin: 0 }}>Por separado: {euros(before)}{f.pack && centimos(f.pack) < before ? ` · la clienta ahorra ${euros(before - centimos(f.pack))}` : ''}</p>}
+      </> : <>
+        <p className="ey">Descuento</p>
+        <div className="row gap8" style={{ alignItems: 'center' }}>
+          <input className="box" aria-label="Cantidad de descuento" inputMode="decimal" value={f.value} style={{ maxWidth: 120 }} onChange={(e) => setF({ ...f, value: e.target.value })} />
+          <button className={'chip' + (f.unit === 'pct' ? ' on' : '')} aria-pressed={f.unit === 'pct'} onClick={() => setF({ ...f, unit: 'pct' })} style={{ width: 56 }}>%</button>
+          <button className={'chip' + (f.unit === 'eur' ? ' on' : '')} aria-pressed={f.unit === 'eur'} onClick={() => setF({ ...f, unit: 'eur' })} style={{ width: 56 }}>€</button>
+        </div>
+        <p className="ey">Se aplica a</p>
+        <div className="row gap8">
+          <button className={'chip grow' + (scope === 'all' ? ' on' : '')} aria-pressed={scope === 'all'} onClick={() => setScope('all')}>A todo</button>
+          <button className={'chip grow' + (scope === 'some' ? ' on' : '')} aria-pressed={scope === 'some'} onClick={() => setScope('some')}>Solo a algunos</button>
+        </div>
+        {scope === 'some' && <ItemPicker items={items} onChange={setItems} />}
+        {f.unit === 'eur' && <p className="small soft" style={{ margin: 0 }}>{kind === 'coupon' ? 'Se descuenta una vez del total de la cita.' : 'Se descuenta de cada servicio o producto al que se aplica (de cada unidad).'}</p>}
+      </>}
+      {kind === 'coupon' && <div className="row gap12" style={{ alignItems: 'flex-end' }}>
+        <div className="col gap8" style={{ width: 160 }}><label className="ey" htmlFor="pmx">Usos máximos</label><input id="pmx" className="box" inputMode="numeric" placeholder="Sin límite" value={f.max} onChange={(e) => setF({ ...f, max: e.target.value.replace(/\D/g, '') })} /></div>
+        <label className="row gap8" style={{ paddingBottom: 12 }}><input type="checkbox" checked={f.once} onChange={(e) => setF({ ...f, once: e.target.checked })} style={CHECK} /> Una vez por clienta</label>
+      </div>}
+      <p className="ey">Para citas (opcional)</p>
+      <div className="row gap12 wrap">
+        <label className="col gap4 small">Desde<input type="date" className="box" style={{ width: 'auto' }} value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></label>
+        <label className="col gap4 small">Hasta<input type="date" className="box" style={{ width: 'auto' }} value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></label>
+      </div>
+      <p className="small soft" style={{ margin: 0 }}>Cuenta el día de la cita, no el día en que se reserva.</p>
+      {kind !== 'coupon' && <>
+        <label className="ey" htmlFor="pmd">Texto para las clientas (opcional)</label>
+        <textarea id="pmd" className="box" maxLength={140} placeholder="El cuidado completo en una sola cita." value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
+      </>}
+      <label className="row gap8"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} style={CHECK} /> Activa (desmárcala para pausarla)</label>
+      <button className="btn" disabled={busy} onClick={save}>Guardar</button>
+      {p.id && !del && <button className="btn3" style={{ color: 'var(--bad)' }} onClick={() => setDel(true)}>Borrar promoción</button>}
+      {del && <button className="btn danger" onClick={async () => { try { await api.deletePromotion(p.id!); toast('Promoción borrada'); onSaved(); } catch (e) { toast((e as Error).message, true); } }}>Sí, borrar (las citas ya reservadas mantienen su precio)</button>}
+    </Sheet>
+  );
+}
+
 // ───────── Horario y cierres ─────────
 const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 export function Schedule() {
@@ -679,6 +987,8 @@ export function Stats() {
             <div className="card"><p className="small muted" style={{ margin: 0 }}>Facturación estimada</p><p className="num">{euros(act.reduce((s, a) => s + a.price_cents, 0))}</p></div>
             <div className="card"><p className="small muted" style={{ margin: 0 }}>Horas reservadas</p><p className="num">{duracion(act.reduce((s, a) => s + a.minutes, 0))}</p></div>
             <div className="card"><p className="small muted" style={{ margin: 0 }}>No vinieron · canceladas</p><p className="num">{nos} · {canc}</p></div>
+            <div className="card"><p className="small muted" style={{ margin: 0 }}>Productos reservados</p><p className="num">{act.reduce((s, a) => s + (a.products ?? []).reduce((x, p) => x + p.qty, 0), 0)} · {euros(act.reduce((s, a) => s + (a.products ?? []).reduce((x, p) => x + p.qty * p.price_cents, 0), 0))}</p></div>
+            <div className="card"><p className="small muted" style={{ margin: 0 }}>Descuentos aplicados</p><p className="num">{euros(act.reduce((s, a) => s + (a.discount_cents ?? 0), 0))}</p></div>
           </div>
           <div className="card col gap8">
             <p className="ey">Servicios más pedidos</p>

@@ -20,6 +20,8 @@ const PATHS: Record<string, string> = {
   Peinado: 'M4 9h16v3H4zM6 12v6M9 12v6M12 12v6M15 12v6M18 12v6',
   Tratamiento: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 8l1.5 2.5L16 12l-2.5 1.5L12 16l-1.5-2.5L8 12l2.5-1.5z',
   _: 'M12 4l2 5 5 .5-4 3.5 1.2 5L12 15.5 7.8 18l1.2-5-4-3.5L10 9z',
+  Producto: 'M10 2.5h4v3h-4zM9.5 5.5h5l1.5 3v12a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1v-12zM7 12h10',
+  Promo: 'M3 12V4h8l10 10-8 8zM7.5 8a.5.5 0 1 0 1 0a.5.5 0 1 0 -1 0',
 };
 const TILES: Record<string, string> = { Corte: '#F3EAE5', Color: '#EFE6EC', Peinado: '#E9EDEE', Tratamiento: '#EDEFE6' };
 const EXTRA = ['#F1ECE4', '#ECE8F0', '#E8EEEA'];
@@ -33,9 +35,22 @@ export function CatIcon({ cat, size = 40, stroke = 1 }: { cat: string; size?: nu
   );
 }
 
+/** − 2 + (unidades de un producto) */
+export function Stepper({ value, onChange, label, max = 10, small }: { value: number; onChange: (n: number) => void; label: string; max?: number; small?: boolean }) {
+  return (
+    <div className={'stepper' + (small ? ' sm' : '')} role="group" aria-label={`Unidades de ${label}`}>
+      <button type="button" onClick={() => onChange(value - 1)} aria-label={value === 1 ? `Quitar ${label}` : `Una menos de ${label}`}>−</button>
+      <span aria-live="polite">{value}</span>
+      <button type="button" onClick={() => onChange(value + 1)} disabled={value >= max} aria-label={`Una más de ${label}`}>+</button>
+    </div>
+  );
+}
+
 const I: Record<string, ReactNode> = {
   home: <path d="M4 11l8-7 8 7v9H4z" />,
   scissors: <path d={PATHS.Corte} />,
+  tag: <path d={PATHS.Promo} />,
+  bottle: <path d={PATHS.Producto} />,
   cal: <><rect x="4" y="5" width="16" height="15" rx="1" /><path d="M4 10h16M9 3v4M15 3v4" /></>,
   user: <><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6" /></>,
   bell: <><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20a2 2 0 0 0 4 0" /></>,
