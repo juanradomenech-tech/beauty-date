@@ -1,0 +1,649 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, NavLink, Outlet, useNavigate, useOutletContext } from 'react-router-dom';
+import { diaHora, duracion, duracionCorta, ESTADO, euros, fechaLarga, hora, hoy, instante, isoDow, parts, sumaDias, telefonoBonito, telefonoE164 } from '../../lib/format';
+import { useSession } from '../../lib/session';
+import type { Appointment, Client, Closure, Hours, Notice, Service } from '../../lib/types';
+import { DemoBar, Icon, Logo, Sheet, SlotPicker, Spinner, useToast } from '../../components/ui';
+
+type PanelCtx = { openNew: (date?: string) => void; tick: number };
+const usePanel = () => useOutletContext<PanelCtx>();
+const ACTIVE = ['confirmed', 'change_pending', 'done', 'no_show'];
+
+export function PanelLayout() {
+  const { api, salon, isAdmin, user } = useSession();
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const [newFor, setNewFor] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  const loadN = useCallback(() => { if (salon) api.salonNotices(salon.id).then(setNotices).catch(() => {}); }, [api, salon]);
+  useEffect(() => { loadN(); if (!salon) return; return api.watch(salon.id, () => { loadN(); setTick((t) => t + 1); }); }, [api, salon, loadN]);
+  if (!salon) return <Spinner />;
+  if (!isAdmin) {
+    return (
+      <div className="app pad col gap16" style={{ paddingTop: 60 }}>
+        <h1 className="sf" style={{ fontSize: 32 }}>Panel de la peluquería</h1>
+        <p className="muted">{user ? 'Tu cuenta no tiene acceso al panel. Si eres la peluquera, pide a Juanra que te lo active.' : 'Entra con tu móvil para abrir el panel.'}</p>
+        <Link to="/" className="btn">Ir a la app</Link>
+      </div>
+    );
+  }
+  const unread = notices.filter((n) => !n.read_at).length;
+  return (
+    <div className="panel">
+      <DemoBar />
+      <header className="ptop">
+        <Logo to="/panel" sub={`${salon.name} · Panel de la peluquería`} />
+        <div className="row">
+          <Link to="/" className="btn3">Ver la app</Link>
+          <button className="btn sm" onClick={() => setNewFor(hoy(salon.timezone))}><Icon n="plus" size={16} />Nueva cita</button>
+        </div>
+      </header>
+      <div className="pbody">
+        <nav className="pnav" aria-label="Secciones">
+          <NavLink to="/panel" end>Agenda</NavLink>
+          <NavLink to="/panel/avisos">Avisos{unread > 0 && <span className="tag change_pending" style={{ marginLeft: 8 }}>{unread}</span>}</NavLink>
+          <NavLink to="/panel/clientas">Clientas</NavLink>
+          <NavLink to="/panel/servicios">Servicios</NavLink>
+          <NavLink to="/panel/horario">Horario</NavLink>
+          <NavLink to="/panel/resumen">Resumen</NavLink>
+          <NavLink to="/panel/ajustes">Ajustes</NavLink>
+        </nav>
+        <main className="pmain"><Outlet context={{ openNew: (d?: string) => setNewFor(d ?? hoy(salon.timezone)), tick } satisfies PanelCtx} /></main>
+      </div>
+      {newFor && <NewAppointment day={newFor} onClose={() => setNewFor(null)} onDone={() => { setNewFor(null); setTick((t) => t + 1); }} />}
+    </div>
+  );
+}
+
+// ───────── Agenda ─────────
+export function Agenda() {
+  const { api, salon } = useSession();
+  const { tick, openNew } = usePanel();
+  const tz = salon!.timezone;
+  const [day, setDay] = useState(hoy(tz));
+  const [week, setWeek] = useState(false);
+  const [list, setList] = useState<Appointment[] | null>(null);
+  const [sel, setSel] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const from = week ? sumaDias(day, 1 - isoDow(day)) : day;
+  const to = sumaDias(from, week ? 7 : 1);
+  const load = useCallback(async () => {
+    setList(await api.agenda(salon!.id, instante(from, '00:00', tz), instante(to, '00:00', tz)));
+  }, [api, salon, from, to, tz]);
+  useEffect(() => { load(); }, [load, tick]);
+  const shown = (list ?? []).filter((a) => showAll || ACTIVE.includes(a.status));
+  const hidden = (list ?? []).length - shown.length;
+  const selected = list?.find((a) => a.id === sel) ?? null;
+  const days = week ? Array.from({ length: 7 }, (_, i) => sumaDias(from, i)) : [day];
+  const wide = typeof window !== 'undefined' && window.innerWidth >= 1000;
+  const title = week ? `Semana del ${+from.slice(8)} al ${+sumaDias(from, 6).slice(8)}` : day === hoy(tz) ? `Hoy, ${fechaLarga(day).toLowerCase()}` : fechaLarga(day);
+  const total = shown.filter((a) => a.status !== 'no_show').reduce((s, a) => s + a.price_cents, 0);
+  return (
+    <>
+      <div className="row wrap between" style={{ alignItems: 'flex-end' }}>
+        <div><p className="ey">Agenda</p><h1 className="sf" style={{ fontSize: 34, lineHeight: 1.05, marginTop: 6 }}>{title}</h1>
+          <p className="muted small" style={{ margin: '6px 0 0' }}>{shown.length} citas · {euros(total)} estimados</p></div>
+        <div className="row wrap" style={{ gap: 6 }}>
+          <button className="chip" aria-label="Anterior" onClick={() => setDay(sumaDias(day, week ? -7 : -1))}>‹</button>
+          <button className="chip" onClick={() => setDay(hoy(tz))}>Hoy</button>
+          <button className="chip" aria-label="Siguiente" onClick={() => setDay(sumaDias(day, week ? 7 : 1))}>›</button>
+          <input type="date" className="chip" style={{ maxWidth: 150 }} aria-label="Ir a un día" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
+          <button className={'chip' + (!week ? ' on' : '')} onClick={() => setWeek(false)}>Día</button>
+          <button className={'chip' + (week ? ' on' : '')} onClick={() => setWeek(true)}>Semana</button>
+        </div>
+      </div>
+      {list === null ? <Spinner /> : (
+        <div className="row wrap" style={{ alignItems: 'flex-start', gap: 18 }}>
+          <div className="col gap16" style={{ flex: '1 1 380px', minWidth: 0 }}>
+            {days.map((d) => {
+              const items = shown.filter((a) => parts(a.starts_at, tz).date === d);
+              return (
+                <div key={d} className="col gap8">
+                  {week && <div className="row between"><p className="ey">{fechaLarga(d)}</p><button className="btn3" onClick={() => openNew(d)}>+ cita</button></div>}
+                  {!items.length && <p className="muted small" style={{ margin: 0 }}>Sin citas.</p>}
+                  {items.map((a) => (
+                    <button key={a.id} className={'cita' + (a.id === sel ? ' on' : '') + (['rejected', 'cancelled'].includes(a.status) ? ' off' : '')} onClick={() => setSel(a.id)}>
+                      <span className="t"><span style={{ display: 'block', font: '400 22px var(--serif)' }}>{hora(a.starts_at, tz)}</span><span className="small muted" style={{ whiteSpace: 'nowrap' }}>{duracionCorta(a.minutes)}</span></span>
+                      <span className="grow">
+                        <span style={{ display: 'block', fontSize: 16, fontWeight: 500 }}>{a.client?.name ?? 'Clienta'}</span>
+                        <span style={{ display: 'block', fontSize: 14, color: '#4a4340', marginTop: 2 }}>{a.services.map((s) => s.name).join(', ')}</span>
+                        {a.note && <span className="small soft" style={{ display: 'block', marginTop: 4 }}>«{a.note}»</span>}
+                        {a.created_by === 'salon' && <span className="small soft" style={{ display: 'block', marginTop: 2 }}>Cita creada por ti</span>}
+                      </span>
+                      <span className="col gap8" style={{ alignItems: 'flex-end' }}><span style={{ fontWeight: 600 }}>{euros(a.price_cents)}</span><span className={'tag ' + a.status}>{ESTADO[a.status]}</span></span>
+                    </button>
+                  ))}
+                </div>
+              );
+            })}
+            {hidden > 0 && <button className="btn3" style={{ alignSelf: 'flex-start' }} onClick={() => setShowAll(!showAll)}>{showAll ? 'Ocultar' : 'Ver'} canceladas y rechazadas ({hidden})</button>}
+            {!week && <button className="btn2" style={{ alignSelf: 'flex-start' }} onClick={() => openNew(day)}>+ Nueva cita este día</button>}
+          </div>
+          {wide ? (
+            <div className="card" style={{ flex: '1 1 320px', minWidth: 0, position: 'sticky', top: 90 }}>
+              {selected ? <Detail a={selected} onChanged={load} /> : <p className="muted" style={{ margin: 0 }}>Elige una cita para ver el detalle, cambiarla o rechazarla.</p>}
+            </div>
+          ) : selected && (
+            <Sheet title={selected.client?.name ?? 'Cita'} onClose={() => setSel(null)}><Detail a={selected} onChanged={load} /></Sheet>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function Detail({ a, onChanged }: { a: Appointment; onChanged: () => void }) {
+  const { api, salon, services } = useSession();
+  const toast = useToast();
+  const [mode, setMode] = useState<null | 'change' | 'reject'>(null);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const tz = salon!.timezone;
+  const active = ['confirmed', 'change_pending'].includes(a.status);
+  const name = a.client?.name?.split(' ')[0] ?? 'la clienta';
+  const hasApp = !!a.client?.user_id;
+  async function run(fn: () => Promise<void>, ok: string) {
+    setBusy(true);
+    try { await fn(); toast(ok); setMode(null); onChanged(); } catch (e) { toast((e as Error).message, true); } finally { setBusy(false); }
+  }
+  useEffect(() => { setMode(null); setReason(''); }, [a.id]);
+  const phone = a.client?.phone?.replace(/\s/g, '');
+  return (
+    <div className="col gap12">
+      <p className="ey">Detalle</p>
+      <p className="sf" style={{ fontSize: 28, lineHeight: 1.1 }}>{a.client?.name}</p>
+      {phone && <p style={{ margin: 0, fontSize: 15 }}>{telefonoBonito(phone)} · <a href={`tel:${phone}`}>Llamar</a> · <a href={`https://wa.me/${phone.replace('+', '')}`} target="_blank" rel="noreferrer">WhatsApp</a></p>}
+      {(a.client?.no_shows ?? 0) > 0 && <p className="small bad" style={{ margin: 0 }}>No se presentó {a.client!.no_shows} {a.client!.no_shows === 1 ? 'vez' : 'veces'}</p>}
+      <p style={{ margin: 0, fontSize: 16 }}><b style={{ fontWeight: 600 }}>{diaHora(a.starts_at, tz)}</b> · {duracion(a.minutes)} · <b style={{ fontWeight: 600 }}>{euros(a.price_cents)}</b></p>
+      <p style={{ margin: 0 }}>{a.services.map((s) => s.name).join(', ')}</p>
+      <span className={'tag ' + a.status} style={{ alignSelf: 'flex-start' }}>{ESTADO[a.status]}{a.status === 'change_pending' ? ` (esperando a ${name})` : ''}</span>
+      {a.prev_starts_at && <p className="small muted" style={{ margin: 0 }}>Hora anterior: {diaHora(a.prev_starts_at, tz)}</p>}
+      {a.note && <div className="nudebox" style={{ padding: '10px 12px', fontSize: 14 }}><b style={{ fontWeight: 600 }}>Nota de la clienta:</b> {a.note}</div>}
+      {a.reject_reason && <p className="small muted" style={{ margin: 0 }}>Motivo del rechazo: {a.reject_reason}</p>}
+      {!hasApp && <p className="small soft" style={{ margin: 0 }}>Esta clienta no usa la app{phone ? ': los avisos le llegan por SMS.' : ' ni tiene móvil guardado: avísala tú.'}</p>}
+
+      {mode === null && (
+        <div className="row wrap" style={{ marginTop: 4 }}>
+          {active && <button className="btn sm" onClick={() => setMode('change')}>Cambiar</button>}
+          {active && <button className="btn2 sm" onClick={() => setMode('reject')}>Rechazar</button>}
+          {active && <button className="btn2 sm" disabled={busy} onClick={() => run(() => api.salonSetStatus(a.id, 'done'), 'Marcada como atendida')}>Atendida</button>}
+          {active && <button className="btn2 sm" disabled={busy} onClick={() => run(() => api.salonSetStatus(a.id, 'no_show'), `Apuntado en la ficha de ${name}`)}>No se presentó</button>}
+          {['done', 'no_show'].includes(a.status) && <button className="btn2 sm" disabled={busy} onClick={() => run(() => api.salonSetStatus(a.id, 'confirmed'), 'Deshecho')}>Deshacer</button>}
+        </div>
+      )}
+      {mode === 'reject' && (
+        <div className="col gap8">
+          <label htmlFor="motivo" className="ey" style={{ marginTop: 4 }}>Motivo (lo verá {name})</label>
+          <textarea id="motivo" className="box" maxLength={300} placeholder="Ese día cerramos antes por formación. ¡Perdona!" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <div className="row wrap">
+            <button className="btn sm danger" disabled={busy} onClick={() => run(() => api.salonReject(a.id, reason), `Cita rechazada. ${hasApp || phone ? `Hemos avisado a ${name}.` : ''}`)}>Rechazar{hasApp || phone ? ` y avisar a ${name}` : ''}</button>
+            <button className="btn2 sm" onClick={() => setMode(null)}>Volver</button>
+          </div>
+        </div>
+      )}
+      {mode === 'change' && <ChangeForm a={a} services={services} busy={busy} onCancel={() => setMode(null)}
+        onSave={(start, ids) => run(() => api.salonChange(a.id, start, ids), hasApp ? `Cambio guardado. ${name} puede aceptarlo o cancelar.` : 'Cambio guardado.')} />}
+    </div>
+  );
+}
+
+function ChangeForm({ a, services, busy, onSave, onCancel }: { a: Appointment; services: Service[]; busy: boolean; onSave: (start: string, ids: string[] | null) => void; onCancel: () => void }) {
+  const { salon } = useSession();
+  const orig = a.services.map((s) => s.service_id!).filter(Boolean);
+  const [ids, setIds] = useState<string[]>(orig);
+  const [start, setStart] = useState<string | null>(null);
+  const same = ids.join() === orig.join();
+  return (
+    <div className="col gap12">
+      <details>
+        <summary className="ey" style={{ cursor: 'pointer', padding: '8px 0' }}>Servicios ({ids.length})</summary>
+        <ServicePicker ids={ids} onChange={(v) => { setIds(v); setStart(null); }} services={services} />
+      </details>
+      <TimeChooser ids={ids} exclude={a.id} initialDay={parts(a.starts_at, salon!.timezone).date} value={start} onChange={setStart} />
+      <div className="row wrap">
+        <button className="btn sm" disabled={busy || !start || !ids.length} onClick={() => onSave(start!, same ? null : ids)}>Guardar y avisar</button>
+        <button className="btn2 sm" onClick={onCancel}>Volver</button>
+      </div>
+    </div>
+  );
+}
+
+function ServicePicker({ ids, onChange, services }: { ids: string[]; onChange: (v: string[]) => void; services: Service[] }) {
+  return (
+    <div className="col">
+      {services.map((s) => (
+        <label key={s.id} className="line" style={{ cursor: 'pointer', padding: '10px 0', alignItems: 'center' }}>
+          <span className="row gap12"><input type="checkbox" checked={ids.includes(s.id)} onChange={() => onChange(ids.includes(s.id) ? ids.filter((x) => x !== s.id) : [...ids, s.id])} style={{ width: 20, height: 20, accentColor: '#111' }} />
+            <span>{s.name}{!s.visible && <span className="soft small"> (oculto)</span>}<span className="soft small" style={{ display: 'block' }}>{duracion(s.minutes)}</span></span></span>
+          <span>{euros(s.price_cents)}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+/** Huecos libres (con las reglas de las clientas) u otra hora a mano (solo se comprueba que no pise otra cita) */
+function TimeChooser({ ids, exclude, initialDay, value, onChange }: { ids: string[]; exclude: string | null; initialDay: string; value: string | null; onChange: (s: string | null) => void }) {
+  const { api, salon } = useSession();
+  const tz = salon!.timezone;
+  const [manual, setManual] = useState(false);
+  const [slots, setSlots] = useState<string[] | null>(null);
+  const [mDay, setMDay] = useState(initialDay);
+  const [mTime, setMTime] = useState('');
+  const from = initialDay < hoy(tz) ? hoy(tz) : initialDay;
+  useEffect(() => {
+    if (manual || !ids.length) return;
+    setSlots(null);
+    api.slots(salon!.id, ids, from, 14, exclude).then(setSlots).catch(() => setSlots([]));
+  }, [ids.join(), manual, from]); // eslint-disable-line
+  useEffect(() => { if (manual) onChange(mDay && /^\d\d:\d\d$/.test(mTime) ? instante(mDay, mTime, tz) : null); }, [manual, mDay, mTime]); // eslint-disable-line
+  if (!ids.length) return <p className="muted small" style={{ margin: 0 }}>Elige al menos un servicio.</p>;
+  return (
+    <div className="col gap12">
+      <div className="tabs">
+        <button className={'tab' + (!manual ? ' on' : '')} onClick={() => { setManual(false); onChange(null); }}>Huecos libres</button>
+        <button className={'tab' + (manual ? ' on' : '')} onClick={() => setManual(true)}>Otra hora</button>
+      </div>
+      {manual ? (
+        <div className="row wrap gap12">
+          <input type="date" className="box" style={{ width: 'auto' }} aria-label="Día" value={mDay} onChange={(e) => setMDay(e.target.value)} />
+          <input type="time" className="box" style={{ width: 'auto' }} aria-label="Hora" step={300} value={mTime} onChange={(e) => setMTime(e.target.value)} />
+          <p className="small soft" style={{ margin: 0, flexBasis: '100%' }}>Puedes dar una cita fuera de horario; solo se comprueba que no pise otra.</p>
+        </div>
+      ) : slots === null ? <Spinner /> : <SlotPicker slots={slots} value={value} onChange={onChange} from={from} days={14} tz={tz} />}
+    </div>
+  );
+}
+
+// ───────── Nueva cita (clientas que llaman) ─────────
+function NewAppointment({ day, onClose, onDone }: { day: string; onClose: () => void; onDone: () => void }) {
+  const { api, salon, services } = useSession();
+  const toast = useToast();
+  const [clients, setClients] = useState<Client[]>([]);
+  const [q, setQ] = useState('');
+  const [client, setClient] = useState<Client | null>(null);
+  const [isNew, setIsNew] = useState(false);
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [ids, setIds] = useState<string[]>([]);
+  const [start, setStart] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.clients(salon!.id).then(setClients); }, [api, salon]);
+  const found = q.trim().length >= 2 ? clients.filter((c) => (c.name + ' ' + (c.phone ?? '')).toLowerCase().includes(q.toLowerCase().trim())).slice(0, 6) : [];
+  const mins = services.filter((s) => ids.includes(s.id)).reduce((a, s) => a + s.minutes, 0);
+  async function create() {
+    if (!client && !name.trim()) return toast('Elige o escribe la clienta', true);
+    if (phone && !telefonoE164(phone)) return toast('Revisa el móvil', true);
+    setBusy(true);
+    try {
+      await api.salonCreate(salon!.id, client ? { clientId: client.id } : { clientId: null, name, phone }, ids, start!, note);
+      toast('Cita creada'); onDone();
+    } catch (e) { toast((e as Error).message, true); setBusy(false); }
+  }
+  return (
+    <Sheet title="Nueva cita" onClose={onClose}>
+      <p className="ey">1 · Clienta</p>
+      {client ? (
+        <div className="row between card" style={{ padding: 12 }}><span>{client.name} <span className="soft small">{telefonoBonito(client.phone)}</span></span><button className="btn3" onClick={() => setClient(null)}>Cambiar</button></div>
+      ) : isNew ? (
+        <div className="col gap8">
+          <input className="box" placeholder="Nombre y apellido" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} aria-label="Nombre" />
+          <input className="box" placeholder="Móvil (para avisarle por SMS)" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} aria-label="Móvil" />
+          <button className="btn3" style={{ alignSelf: 'flex-start', paddingLeft: 0 }} onClick={() => setIsNew(false)}>Buscar una clienta que ya existe</button>
+        </div>
+      ) : (
+        <div className="col gap8">
+          <input className="box" placeholder="Busca por nombre o móvil" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar clienta" autoFocus />
+          {found.map((c) => <button key={c.id} className="cita" style={{ padding: 12 }} onClick={() => setClient(c)}><span className="grow">{c.name}</span><span className="soft small">{telefonoBonito(c.phone)}</span></button>)}
+          <button className="btn3" style={{ alignSelf: 'flex-start', paddingLeft: 0 }} onClick={() => { setIsNew(true); setName(q); }}>+ Clienta nueva</button>
+        </div>
+      )}
+      <p className="ey" style={{ marginTop: 8 }}>2 · Servicios {ids.length > 0 && <span className="soft">· {duracion(mins)}</span>}</p>
+      <ServicePicker ids={ids} onChange={(v) => { setIds(v); setStart(null); }} services={services} />
+      <p className="ey" style={{ marginTop: 8 }}>3 · Día y hora</p>
+      <TimeChooser ids={ids} exclude={null} initialDay={day} value={start} onChange={setStart} />
+      <label htmlFor="nn" className="ey" style={{ marginTop: 8 }}>Nota (opcional)</label>
+      <textarea id="nn" className="box" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
+      <button className="btn block" disabled={busy || !start || !ids.length || (!client && !name.trim())} onClick={create}>Crear cita{start ? ` · ${diaHora(start, salon!.timezone)}` : ''}</button>
+    </Sheet>
+  );
+}
+
+// ───────── Avisos de la peluquería ─────────
+export function SalonNotices() {
+  const { api, salon } = useSession();
+  const { tick } = usePanel();
+  const [list, setList] = useState<Notice[] | null>(null);
+  useEffect(() => { api.salonNotices(salon!.id).then(setList); }, [api, salon, tick]);
+  useEffect(() => { const t = setTimeout(() => api.salonMarkRead(salon!.id), 2000); return () => clearTimeout(t); }, [api, salon, list?.length]);
+  return (
+    <>
+      <div><p className="ey">Avisos</p><h1 className="sf" style={{ fontSize: 34, marginTop: 6 }}>Lo último</h1></div>
+      {list === null ? <Spinner /> : !list.length ? <p className="muted">Aquí aparecen las reservas nuevas, los cambios y las cancelaciones de las clientas.</p> : (
+        <div className="col">
+          {list.map((n) => (
+            <div key={n.id} className="line" style={{ flexDirection: 'column', gap: 4 }}>
+              <div className="row between"><p className="ey">{n.title}</p>{!n.read_at && <span className="tag change_pending">Nuevo</span>}</div>
+              <p style={{ margin: 0 }}>{n.body}</p>
+              <p className="soft small" style={{ margin: 0 }}>{diaHora(n.created_at, salon!.timezone)}</p>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+// ───────── Clientas ─────────
+export function Clients() {
+  const { api, salon } = useSession();
+  const { tick } = usePanel();
+  const [list, setList] = useState<Client[] | null>(null);
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState<Client | null>(null);
+  const load = useCallback(() => api.clients(salon!.id).then(setList), [api, salon]);
+  useEffect(() => { load(); }, [load, tick]);
+  const shown = (list ?? []).filter((c) => !q.trim() || (c.name + ' ' + (c.phone ?? '')).toLowerCase().includes(q.toLowerCase().trim()));
+  return (
+    <>
+      <div className="row wrap between" style={{ alignItems: 'flex-end' }}>
+        <div><p className="ey">Clientas</p><h1 className="sf" style={{ fontSize: 34, marginTop: 6 }}>{list ? `${list.length} fichas` : 'Fichas'}</h1></div>
+        <input className="box" style={{ maxWidth: 300 }} placeholder="Buscar" aria-label="Buscar clienta" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      {list === null ? <Spinner /> : (
+        <div className="scrollx">
+          <table className="tb">
+            <thead><tr><th>Nombre</th><th>Móvil</th><th>App</th><th>No vino</th><th>Notas</th></tr></thead>
+            <tbody>
+              {shown.map((c) => (
+                <tr key={c.id} className="click" onClick={() => setOpen(c)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setOpen(c)}>
+                  <td style={{ fontWeight: 500 }}>{c.name}</td><td style={{ whiteSpace: 'nowrap' }}>{telefonoBonito(c.phone)}</td>
+                  <td>{c.user_id ? 'Sí' : '—'}</td><td>{c.no_shows || '—'}</td>
+                  <td className="soft small" style={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.private_notes || '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {open && <ClientSheet c={open} onClose={() => setOpen(null)} onSaved={() => { load(); }} />}
+    </>
+  );
+}
+
+function ClientSheet({ c, onClose, onSaved }: { c: Client; onClose: () => void; onSaved: () => void }) {
+  const { api, salon } = useSession();
+  const toast = useToast();
+  const [name, setName] = useState(c.name);
+  const [phone, setPhone] = useState(telefonoBonito(c.phone));
+  const [notes, setNotes] = useState(c.private_notes);
+  const [hist, setHist] = useState<Appointment[] | null>(null);
+  useEffect(() => { api.clientAppointments(c.id).then(setHist); }, [api, c.id]);
+  async function save() {
+    const ph = phone.trim() ? telefonoE164(phone) : null;
+    if (phone.trim() && !ph) return toast('Revisa el móvil', true);
+    try { await api.updateClient(c.id, { name: name.trim(), phone: ph, private_notes: notes }); toast('Ficha guardada'); onSaved(); onClose(); } catch (e) { toast((e as Error).message, true); }
+  }
+  const spent = (hist ?? []).filter((a) => a.status === 'done').reduce((s, a) => s + a.price_cents, 0);
+  return (
+    <Sheet title={c.name} onClose={onClose}>
+      <label className="ey" htmlFor="cn">Nombre</label>
+      <input id="cn" className="box" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} disabled={!!c.user_id} />
+      {c.user_id && <p className="small soft" style={{ margin: 0 }}>Usa la app: el nombre y el móvil los cambia ella.</p>}
+      <label className="ey" htmlFor="cp">Móvil</label>
+      <div className="row"><input id="cp" className="box grow" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} disabled={!!c.user_id} />
+        {c.phone && <a className="btn2 sm" href={`tel:${c.phone}`}>Llamar</a>}{c.phone && <a className="btn2 sm" href={`https://wa.me/${c.phone.replace('+', '')}`} target="_blank" rel="noreferrer">WhatsApp</a>}</div>
+      <label className="ey" htmlFor="cno">Notas privadas (no las ve la clienta)</label>
+      <textarea id="cno" className="box" maxLength={1000} placeholder="Fórmula del tinte, preferencias…" value={notes} onChange={(e) => setNotes(e.target.value)} />
+      <button className="btn" onClick={save}>Guardar ficha</button>
+      <p className="ey" style={{ marginTop: 8 }}>Historial {hist && `· ${hist.length} citas · ${euros(spent)} atendidas`}{c.no_shows > 0 && <span className="bad"> · no vino {c.no_shows}</span>}</p>
+      {hist === null ? <Spinner /> : hist.map((a) => (
+        <div key={a.id} className="line"><span><span style={{ display: 'block' }}>{diaHora(a.starts_at, salon!.timezone)}</span><span className="soft small">{a.services.map((s) => s.name).join(', ')}</span></span><span className={'tag ' + a.status} style={{ alignSelf: 'center' }}>{ESTADO[a.status]}</span></div>
+      ))}
+    </Sheet>
+  );
+}
+
+// ───────── Servicios ─────────
+export function ServicesAdmin() {
+  const { api, salon, services, reloadServices } = useSession();
+  const toast = useToast();
+  const [edit, setEdit] = useState<Partial<Service> | null>(null);
+  const cats = [...new Set(services.map((s) => s.category))];
+  async function move(s: Service, dir: -1 | 1) {
+    const i = services.indexOf(s), j = i + dir;
+    if (j < 0 || j >= services.length) return;
+    const o = services[j];
+    await Promise.all([api.saveService({ ...s, position: o.position }), api.saveService({ ...o, position: s.position === o.position ? s.position + dir : s.position })]);
+    reloadServices();
+  }
+  async function toggle(s: Service) { await api.saveService({ ...s, visible: !s.visible }); reloadServices(); toast(s.visible ? 'Oculto para las clientas' : 'Visible para las clientas'); }
+  return (
+    <>
+      <div className="row wrap between" style={{ alignItems: 'flex-end' }}>
+        <div><p className="ey">Servicios</p><h1 className="sf" style={{ fontSize: 34, marginTop: 6 }}>Carta de servicios</h1></div>
+        <button className="btn2 sm" onClick={() => setEdit({ salon_id: salon!.id, name: '', category: cats[0] ?? '', minutes: 30, price_cents: 0, price_from: false, visible: true, position: (services[services.length - 1]?.position ?? 0) + 1 })}>+ Nuevo servicio</button>
+      </div>
+      <div className="scrollx">
+        <table className="tb">
+          <thead><tr><th>Servicio</th><th>Categoría</th><th>Duración</th><th>Precio</th><th>Visible</th><th>Orden</th></tr></thead>
+          <tbody>
+            {services.map((s, i) => (
+              <tr key={s.id}>
+                <td><button className="btn3" style={{ padding: 0, color: 'var(--ink)', textAlign: 'left', fontWeight: 500 }} onClick={() => setEdit(s)}>{s.name}</button></td>
+                <td>{s.category}</td><td style={{ whiteSpace: 'nowrap' }}>{duracion(s.minutes)}</td><td style={{ whiteSpace: 'nowrap' }}>{s.price_from ? 'desde ' : ''}{euros(s.price_cents)}</td>
+                <td><button className="btn3" style={{ padding: 0 }} onClick={() => toggle(s)}>{s.visible ? 'Sí' : 'Oculto'}</button></td>
+                <td style={{ whiteSpace: 'nowrap' }}><button className="chip" style={{ minHeight: 36 }} disabled={i === 0} aria-label={`Subir ${s.name}`} onClick={() => move(s, -1)}>↑</button> <button className="chip" style={{ minHeight: 36 }} disabled={i === services.length - 1} aria-label={`Bajar ${s.name}`} onClick={() => move(s, 1)}>↓</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {edit && <ServiceSheet s={edit} cats={cats} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reloadServices(); }} />}
+    </>
+  );
+}
+
+function ServiceSheet({ s, cats, onClose, onSaved }: { s: Partial<Service>; cats: string[]; onClose: () => void; onSaved: () => void }) {
+  const { api, salon } = useSession();
+  const toast = useToast();
+  const [f, setF] = useState({ name: s.name ?? '', category: s.category ?? '', minutes: String(s.minutes ?? 30), price: s.price_cents != null ? String(s.price_cents / 100).replace('.', ',') : '', from: !!s.price_from, visible: s.visible ?? true });
+  const [del, setDel] = useState(false);
+  async function save() {
+    const minutes = parseInt(f.minutes, 10), cents = Math.round(parseFloat(f.price.replace(',', '.')) * 100);
+    if (!f.name.trim() || !f.category.trim()) return toast('Escribe el nombre y la categoría', true);
+    if (!(minutes >= 5 && minutes <= 480)) return toast('La duración va de 5 a 480 min', true);
+    if (!(cents >= 0)) return toast('Revisa el precio', true);
+    try { await api.saveService({ ...s, salon_id: salon!.id, name: f.name.trim(), category: f.category.trim(), minutes, price_cents: cents, price_from: f.from, visible: f.visible }); toast('Servicio guardado'); onSaved(); } catch (e) { toast((e as Error).message, true); }
+  }
+  return (
+    <Sheet title={s.id ? 'Editar servicio' : 'Nuevo servicio'} onClose={onClose}>
+      <label className="ey" htmlFor="sn">Nombre</label>
+      <input id="sn" className="box" value={f.name} maxLength={60} onChange={(e) => setF({ ...f, name: e.target.value })} />
+      <label className="ey" htmlFor="sc">Categoría</label>
+      <input id="sc" className="box" list="cats" value={f.category} maxLength={30} onChange={(e) => setF({ ...f, category: e.target.value })} />
+      <datalist id="cats">{cats.map((c) => <option key={c} value={c} />)}</datalist>
+      <div className="row gap12">
+        <div className="grow col gap8"><label className="ey" htmlFor="sm">Duración (min)</label><input id="sm" className="box" inputMode="numeric" value={f.minutes} onChange={(e) => setF({ ...f, minutes: e.target.value.replace(/\D/g, '') })} /></div>
+        <div className="grow col gap8"><label className="ey" htmlFor="sp">Precio (€)</label><input id="sp" className="box" inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></div>
+      </div>
+      <label className="row gap8"><input type="checkbox" checked={f.from} onChange={(e) => setF({ ...f, from: e.target.checked })} style={{ width: 20, height: 20, accentColor: '#111' }} /> Mostrar el precio como «desde»</label>
+      <label className="row gap8"><input type="checkbox" checked={f.visible} onChange={(e) => setF({ ...f, visible: e.target.checked })} style={{ width: 20, height: 20, accentColor: '#111' }} /> Visible para las clientas</label>
+      <button className="btn" onClick={save}>Guardar</button>
+      {s.id && !del && <button className="btn3" style={{ color: 'var(--bad)' }} onClick={() => setDel(true)}>Borrar servicio</button>}
+      {del && <button className="btn danger" onClick={async () => { await api.deleteService(s.id!); toast('Servicio borrado'); onSaved(); }}>Sí, borrar (las citas ya hechas lo conservan)</button>}
+    </Sheet>
+  );
+}
+
+// ───────── Horario y cierres ─────────
+const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+export function Schedule() {
+  const { api, salon } = useSession();
+  const toast = useToast();
+  const [rows, setRows] = useState<Hours[] | null>(null);
+  const [cl, setCl] = useState<Closure[]>([]);
+  const [nc, setNc] = useState({ from: hoy(), to: hoy(), allDay: true, t1: '12:00', t2: '13:00', reason: '' });
+  const loadC = useCallback(() => api.closures(salon!.id).then(setCl), [api, salon]);
+  useEffect(() => { api.hours(salon!.id).then(setRows); loadC(); }, [api, salon, loadC]);
+  if (!rows) return <Spinner />;
+  const set = (i: number, p: Partial<Hours>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...p } : r)));
+  async function saveHours() {
+    if (rows!.some((r) => r.closes <= r.opens)) return toast('En cada franja, el cierre debe ser después de la apertura', true);
+    try { await api.saveHours(salon!.id, rows!); toast('Horario guardado'); } catch (e) { toast((e as Error).message, true); }
+  }
+  async function addClosure() {
+    const tz = salon!.timezone;
+    const s = nc.allDay ? instante(nc.from, '00:00', tz) : instante(nc.from, nc.t1, tz);
+    const e = nc.allDay ? instante(sumaDias(nc.to, 1), '00:00', tz) : instante(nc.from, nc.t2, tz);
+    if (e <= s) return toast('Revisa las fechas', true);
+    try { await api.addClosure(salon!.id, s, e, nc.reason); toast('Guardado: ese tiempo ya no se puede reservar'); setNc({ ...nc, reason: '' }); loadC(); } catch (er) { toast((er as Error).message, true); }
+  }
+  return (
+    <>
+      <div><p className="ey">Horario</p><h1 className="sf" style={{ fontSize: 34, marginTop: 6 }}>Horario semanal</h1></div>
+      <div className="card col gap8">
+        {DIAS.map((d, wi) => {
+          const idx = rows.map((r, i) => [r, i] as const).filter(([r]) => r.weekday === wi + 1);
+          return (
+            <div key={d} className="line" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+              <span style={{ width: 110 }}>{d}</span>
+              <span className="grow col gap8">
+                {!idx.length && <span className="soft">Cerrado</span>}
+                {idx.map(([r, i]) => (
+                  <span key={i} className="row wrap gap8">
+                    <input type="time" className="box" style={{ width: 'auto', minHeight: 40 }} aria-label={`${d}, abre`} value={r.opens} onChange={(e) => set(i, { opens: e.target.value })} />–
+                    <input type="time" className="box" style={{ width: 'auto', minHeight: 40 }} aria-label={`${d}, cierra`} value={r.closes} onChange={(e) => set(i, { closes: e.target.value })} />
+                    <button className="btn3" onClick={() => setRows(rows.filter((_, j) => j !== i))}>Quitar</button>
+                  </span>
+                ))}
+              </span>
+              <button className="btn3" onClick={() => setRows([...rows, { salon_id: salon!.id, weekday: wi + 1, opens: idx.length ? '16:00' : '09:30', closes: idx.length ? '20:00' : '14:00' }])}>+ franja</button>
+            </div>
+          );
+        })}
+        <button className="btn sm" style={{ alignSelf: 'flex-start', marginTop: 8 }} onClick={saveHours}>Guardar horario</button>
+      </div>
+      <div className="card col gap12">
+        <p className="ey">Festivos, vacaciones y bloqueos</p>
+        {!cl.length && <p className="muted small" style={{ margin: 0 }}>Ninguno próximo.</p>}
+        {cl.map((c) => (
+          <div key={c.id} className="line" style={{ alignItems: 'center' }}>
+            <span>{fmtClosure(c, salon!.timezone)}{c.reason ? ` · ${c.reason}` : ''}</span>
+            <button className="btn3" onClick={async () => { await api.deleteClosure(c.id); loadC(); }}>Quitar</button>
+          </div>
+        ))}
+        <div className="row wrap gap8">
+          <label className="row gap8"><input type="radio" checked={nc.allDay} onChange={() => setNc({ ...nc, allDay: true })} /> Días enteros</label>
+          <label className="row gap8"><input type="radio" checked={!nc.allDay} onChange={() => setNc({ ...nc, allDay: false })} /> Unas horas</label>
+        </div>
+        <div className="row wrap gap8">
+          <input type="date" className="box" style={{ width: 'auto' }} aria-label="Desde" value={nc.from} onChange={(e) => setNc({ ...nc, from: e.target.value, to: e.target.value > nc.to ? e.target.value : nc.to })} />
+          {nc.allDay ? <>hasta <input type="date" className="box" style={{ width: 'auto' }} aria-label="Hasta" value={nc.to} min={nc.from} onChange={(e) => setNc({ ...nc, to: e.target.value })} /></>
+            : <><input type="time" className="box" style={{ width: 'auto' }} aria-label="De" value={nc.t1} onChange={(e) => setNc({ ...nc, t1: e.target.value })} />–<input type="time" className="box" style={{ width: 'auto' }} aria-label="A" value={nc.t2} onChange={(e) => setNc({ ...nc, t2: e.target.value })} /></>}
+          <input className="box" style={{ flex: '1 1 200px' }} placeholder="Motivo (vacaciones, formación…)" value={nc.reason} maxLength={80} onChange={(e) => setNc({ ...nc, reason: e.target.value })} aria-label="Motivo" />
+          <button className="btn sm" onClick={addClosure}>Añadir</button>
+        </div>
+        <p className="small soft" style={{ margin: 0 }}>Las citas que ya estén en esos días no se tocan: revísalas en la agenda.</p>
+      </div>
+    </>
+  );
+}
+function fmtClosure(c: Closure, tz: string) {
+  const a = parts(c.starts_at, tz), b = parts(new Date(Date.parse(c.ends_at) - 1).toISOString(), tz);
+  const allDay = a.h === 0 && a.min === 0 && parts(c.ends_at, tz).h === 0 && parts(c.ends_at, tz).min === 0;
+  if (allDay) return a.date === b.date ? fechaLarga(a.date) : `${fechaLarga(a.date)} – ${fechaLarga(b.date)}`;
+  return `${fechaLarga(a.date)}, ${hora(c.starts_at, tz)} – ${hora(c.ends_at, tz)}`;
+}
+
+// ───────── Ajustes ─────────
+export function Settings() {
+  const { api, salon, reload } = useSession();
+  const toast = useToast();
+  const [f, setF] = useState({ ...salon! });
+  const num = (k: keyof typeof f, label: string, help: string, min: number, max: number) => (
+    <div className="line" style={{ alignItems: 'center' }}>
+      <label htmlFor={'s-' + k} className="grow"><span style={{ display: 'block' }}>{label}</span><span className="soft small">{help}</span></label>
+      <input id={'s-' + k} className="box" style={{ width: 90 }} type="number" min={min} max={max} value={f[k] as number} onChange={(e) => setF({ ...f, [k]: +e.target.value })} />
+    </div>
+  );
+  async function save() {
+    try { await api.saveSalon(salon!.id, f); await reload(); toast('Ajustes guardados'); } catch (e) { toast((e as Error).message, true); }
+  }
+  return (
+    <>
+      <div><p className="ey">Ajustes</p><h1 className="sf" style={{ fontSize: 34, marginTop: 6 }}>{salon!.name}</h1></div>
+      <div className="card col gap8">
+        <p className="ey">Datos que ven las clientas</p>
+        <label className="small soft" htmlFor="a-ph">Teléfono</label><input id="a-ph" className="box" value={f.phone ?? ''} maxLength={20} onChange={(e) => setF({ ...f, phone: e.target.value || null })} />
+        <label className="small soft" htmlFor="a-ad">Dirección</label><input id="a-ad" className="box" value={f.address ?? ''} maxLength={120} onChange={(e) => setF({ ...f, address: e.target.value || null })} />
+      </div>
+      <div className="card col gap8">
+        <p className="ey">Destacado de la portada</p>
+        <label className="small soft" htmlFor="a-b1">Antetítulo</label><input id="a-b1" className="box" value={f.banner_eyebrow ?? ''} maxLength={40} onChange={(e) => setF({ ...f, banner_eyebrow: e.target.value || null })} />
+        <label className="small soft" htmlFor="a-b2">Título (vacío = sin destacado)</label><input id="a-b2" className="box" value={f.banner_title ?? ''} maxLength={60} onChange={(e) => setF({ ...f, banner_title: e.target.value || null })} />
+        <label className="small soft" htmlFor="a-b3">Texto</label><input id="a-b3" className="box" value={f.banner_text ?? ''} maxLength={140} onChange={(e) => setF({ ...f, banner_text: e.target.value || null })} />
+      </div>
+      <div className="card col">
+        <p className="ey" style={{ marginBottom: 6 }}>Reglas de reserva</p>
+        {num('buffer_minutes', 'Margen entre citas (min)', 'Tiempo libre tras cada cita', 0, 60)}
+        {num('slot_minutes', 'Huecos cada (min)', '5, 10, 15, 20 o 30', 5, 30)}
+        {num('min_notice_minutes', 'Antelación mínima (min)', 'Ej.: 120 = 2 horas antes', 0, 10080)}
+        {num('max_days', 'Reservar hasta (días)', 'Cuánto se puede reservar por adelantado', 1, 365)}
+        {num('cancel_hours', 'Cancelar o cambiar hasta (h antes)', 'Después, solo llamando', 0, 168)}
+        {num('reminder_hours', 'Recordatorio (h antes)', 'Aviso a la clienta antes de su cita', 1, 168)}
+        <label className="line" style={{ alignItems: 'center', cursor: 'pointer' }}><span className="grow"><span style={{ display: 'block' }}>Recordatorio también por SMS</span><span className="soft small">Unos céntimos por SMS</span></span>
+          <input type="checkbox" checked={f.sms_reminders} onChange={(e) => setF({ ...f, sms_reminders: e.target.checked })} style={{ width: 22, height: 22, accentColor: '#111' }} /></label>
+      </div>
+      <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={save}>Guardar ajustes</button>
+    </>
+  );
+}
+
+// ───────── Resumen ─────────
+export function Stats() {
+  const { api, salon } = useSession();
+  const tz = salon!.timezone;
+  const [period, setPeriod] = useState<'day' | 'week' | 'month'>('week');
+  const [list, setList] = useState<Appointment[] | null>(null);
+  const today = hoy(tz);
+  const [from, to] = useMemo(() => {
+    if (period === 'day') return [today, sumaDias(today, 1)];
+    if (period === 'week') { const m = sumaDias(today, 1 - isoDow(today)); return [m, sumaDias(m, 7)]; }
+    const m = today.slice(0, 8) + '01'; const n = new Date(m + 'T12:00:00Z'); n.setUTCMonth(n.getUTCMonth() + 1);
+    return [m, n.toISOString().slice(0, 10)];
+  }, [period, today]);
+  useEffect(() => { setList(null); api.agenda(salon!.id, instante(from, '00:00', tz), instante(to, '00:00', tz)).then(setList); }, [api, salon, from, to, tz]);
+  const act = (list ?? []).filter((a) => ['confirmed', 'change_pending', 'done'].includes(a.status));
+  const top = new Map<string, number>();
+  act.forEach((a) => a.services.forEach((s) => top.set(s.name, (top.get(s.name) ?? 0) + 1)));
+  const topList = [...top.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const nos = (list ?? []).filter((a) => a.status === 'no_show').length;
+  const canc = (list ?? []).filter((a) => ['cancelled', 'rejected'].includes(a.status)).length;
+  return (
+    <>
+      <div className="row wrap between" style={{ alignItems: 'flex-end' }}>
+        <div><p className="ey">Resumen</p><h1 className="sf" style={{ fontSize: 34, marginTop: 6 }}>{period === 'day' ? 'Hoy' : period === 'week' ? 'Esta semana' : 'Este mes'}</h1></div>
+        <div className="row">{(['day', 'week', 'month'] as const).map((p) => <button key={p} className={'chip' + (p === period ? ' on' : '')} onClick={() => setPeriod(p)}>{p === 'day' ? 'Hoy' : p === 'week' ? 'Semana' : 'Mes'}</button>)}</div>
+      </div>
+      {list === null ? <Spinner /> : (
+        <>
+          <div className="stats">
+            <div className="card"><p className="small muted" style={{ margin: 0 }}>Citas</p><p className="num">{act.length}</p></div>
+            <div className="card"><p className="small muted" style={{ margin: 0 }}>Facturación estimada</p><p className="num">{euros(act.reduce((s, a) => s + a.price_cents, 0))}</p></div>
+            <div className="card"><p className="small muted" style={{ margin: 0 }}>Horas reservadas</p><p className="num">{duracion(act.reduce((s, a) => s + a.minutes, 0))}</p></div>
+            <div className="card"><p className="small muted" style={{ margin: 0 }}>No vinieron · canceladas</p><p className="num">{nos} · {canc}</p></div>
+          </div>
+          <div className="card col gap8">
+            <p className="ey">Servicios más pedidos</p>
+            {!topList.length && <p className="muted small" style={{ margin: 0 }}>Aún no hay citas en este periodo.</p>}
+            {topList.map(([n, c]) => <div key={n} className="row between"><span>{n}</span><span className="muted">{c}</span></div>)}
+          </div>
+          <p className="small soft" style={{ margin: 0 }}>La facturación es una estimación con los precios de la app (el cobro se hace en la peluquería).</p>
+        </>
+      )}
+    </>
+  );
+}
+
+export function PanelHome() { const nav = useNavigate(); useEffect(() => nav('/panel', { replace: true }), [nav]); return null; }

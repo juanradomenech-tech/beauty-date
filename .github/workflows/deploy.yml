@@ -1,0 +1,68 @@
+name: Publicar Beauty Date
+
+# Cada push a main: pruebas → compilación → GitHub Pages.
+# La app queda en https://<dominio>/<BD_PATH>/ (ruta secreta hasta el lanzamiento); la portada dice «Próximamente».
+# Secretos del repositorio: BD_PATH (ruta secreta), VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY (clave publicable:
+# es pública por diseño, la seguridad la da la base de datos). Sin las claves de Supabase se publica la demostración.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Pruebas de la base de datos (Postgres local)
+        run: |
+          sudo apt-get install -y -q postgresql-16 >/dev/null 2>&1 || true
+          sudo -u postgres env PGBIN=$(ls -d /usr/lib/postgresql/*/bin | tail -1) bash supabase/tests/run_local.sh
+      - name: Comprobar la ruta secreta
+        env:
+          BD_PATH: ${{ secrets.BD_PATH }}
+        run: if [ -z "$BD_PATH" ]; then echo "Falta el secreto BD_PATH"; exit 1; fi
+      - run: npm run build
+        env:
+          BASE_PATH: /${{ secrets.BD_PATH }}/
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_SALON_SLUG: hg
+      - name: Montar el sitio
+        env:
+          BD_PATH: ${{ secrets.BD_PATH }}
+        run: |
+          mkdir -p site/"$BD_PATH"
+          cp -r dist/. site/"$BD_PATH"/
+          printf '%s\n' '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Próximamente</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 Helvetica,Arial,sans-serif;color:#111;background:#fff}p{letter-spacing:.32em;text-transform:uppercase}</style></head><body><p>Beauty Date · Próximamente</p></body></html>' > site/index.html
+          cp site/index.html site/404.html
+          printf 'User-agent: *\nDisallow: /\n' > site/robots.txt
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
