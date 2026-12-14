@@ -105,6 +105,12 @@ export function createLiveApi(url: string, key: string): Api {
     },
     async salonChange(id, start, serviceIds) { const { error } = await sb.rpc('salon_change', { p_id: id, p_start: start, p_services: serviceIds }); err(error); },
     async salonReject(id, reason) { const { error } = await sb.rpc('salon_reject', { p_id: id, p_reason: reason || null }); err(error); },
+    async salonDelete(id, reason) { const { error } = await sb.rpc('salon_delete', { p_id: id, p_reason: reason || null }); err(error); },
+    async salonAppointment(id) {
+      const { data, error } = await sb.from('appointments').select(APPT + ',client:clients(name,phone,no_shows,user_id)').eq('id', id).maybeSingle();
+      err(error);
+      return data ? sortServices(data as unknown as Appointment) : null;
+    },
     async salonSetStatus(id, status) { const { error } = await sb.rpc('salon_set_status', { p_id: id, p_status: status }); err(error); },
     async salonCreate(salonId, who, serviceIds, start, note) {
       const { data, error } = await sb.rpc('salon_create', { p_salon: salonId, p_client: who.clientId, p_name: who.name ?? null, p_phone: who.phone ?? null, p_services: serviceIds, p_start: start, p_note: note || null });

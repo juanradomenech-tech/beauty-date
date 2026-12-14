@@ -171,6 +171,19 @@ select t_err($$select _notify(current_setting('t.cita_lucia')::uuid, 'client', '
 select t_err($$select queue_reminders()$$, 'permission denied', 'ni lanzar recordatorios');
 reset role;
 
+-- Eliminar una cita (peluquera): la clienta recibe el aviso y el aviso se conserva
+select t_as('00000000-0000-0000-0000-000000000002');
+select t_err($$select salon_delete(current_setting('t.cita_lucia')::uuid, 'x')$$, 'no encontrada', 'una clienta no puede eliminar citas');
+reset role;
+select t_as('00000000-0000-0000-0000-000000000001');
+select salon_delete(current_setting('t.cita_lucia')::uuid, 'Error al apuntarla');
+select t_ok(not exists (select 1 from appointments where id = current_setting('t.cita_lucia')::uuid), 'la peluquera elimina una cita');
+reset role;
+select t_as('00000000-0000-0000-0000-000000000002');
+select t_ok((select count(*) from notifications where title like '%ha anulado tu cita' and body like '%Motivo: Error al apuntarla%' and sms_status = 'pending') = 1,
+            'Lucía recibe el aviso de la cita anulada (también por SMS)');
+reset role;
+
 -- Identificadores de iPhone para los avisos push
 select t_as('00000000-0000-0000-0000-000000000002');
 select save_push_token(repeat('ab', 32));

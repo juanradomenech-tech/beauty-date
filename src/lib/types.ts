@@ -110,6 +110,8 @@ export interface Api {
   agenda(salonId: string, from: string, to: string): Promise<Appointment[]>;
   salonChange(id: string, start: string, serviceIds: string[] | null): Promise<void>;
   salonReject(id: string, reason: string): Promise<void>;
+  salonDelete(id: string, reason: string): Promise<void>;
+  salonAppointment(id: string): Promise<Appointment | null>;
   salonSetStatus(id: string, status: 'done' | 'no_show' | 'confirmed'): Promise<void>;
   salonCreate(salonId: string, who: NewClient, serviceIds: string[], start: string, note: string): Promise<string>;
   clients(salonId: string): Promise<Client[]>;

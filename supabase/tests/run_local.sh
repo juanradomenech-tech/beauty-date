@@ -19,6 +19,7 @@ $P -f "$DIR/migrations/20261214000003_avisos_sms.sql"
 $P -f "$DIR/migrations/20261214000004_permisos_por_defecto.sql"
 $P -f "$DIR/migrations/20261214000006_ajustes_seguridad.sql"
 $P -f "$DIR/migrations/20261214000007_push.sql"
+$P -f "$DIR/migrations/20261214000008_eliminar_cita.sql"
 $P -f "$DIR/seed/hg.sql"
 $P -f "$DIR/tests/reglas_test.sql"
 # Dos clientas reservan el mismo hueco a la vez: solo una lo consigue

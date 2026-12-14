@@ -93,6 +93,14 @@ export function createDemoApi(): Api {
   if (!st || st.v !== 1) st = seed();
   const listeners = new Set<() => void>();
   const authListeners = new Set<() => void>();
+  // Varias pestañas (clienta y peluquera) comparten los datos: si otra pestaña guarda, esta los vuelve a leer
+  try {
+    window.addEventListener('storage', (e) => {
+      if (e.key !== KEY || !e.newValue) return;
+      try { st = JSON.parse(e.newValue) as Store; } catch { return; }
+      listeners.forEach((f) => f());
+    });
+  } catch { /* sin ventana */ }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* sin almacenamiento: sigue en memoria */ } listeners.forEach((f) => f()); };
   const wait = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 120));
   const fail = (m: string): never => { throw new Error(m); };
@@ -242,6 +250,17 @@ export function createDemoApi(): Api {
       notify(a, 'client', 'rejected', `${st.salon.name} no puede atenderte`, `Tu cita del ${diaHora(a.starts_at)} no se puede hacer.${reason.trim() ? ` Motivo: ${reason.trim()}.` : ''} Puedes reservar otra hora en la app.`);
       save();
     },
+    async salonDelete(id, reason) {
+      await wait(0);
+      const a = st.appointments.find((x) => x.id === id) ?? fail('Cita no encontrada');
+      if (['confirmed', 'change_pending'].includes(a.status) && Date.parse(a.starts_at) > Date.now())
+        notify(a, 'client', 'rejected', `${st.salon.name} ha anulado tu cita`, `Tu cita del ${diaHora(a.starts_at)} se ha anulado.${reason.trim() ? ` Motivo: ${reason.trim()}.` : ''} Puedes reservar otra hora en la app.`);
+      if (a.status === 'no_show') { const c = st.clients.find((x) => x.id === a.client_id); if (c) c.no_shows = Math.max(0, c.no_shows - 1); }
+      st.notices.forEach((n) => { if (n.appointment_id === id) n.appointment_id = null; });
+      st.appointments = st.appointments.filter((x) => x.id !== id);
+      save();
+    },
+    async salonAppointment(id) { const a = st.appointments.find((x) => x.id === id); return wait(a ? withClient(a) : null); },
     async salonSetStatus(id, status) {
       await wait(0);
       const a = st.appointments.find((x) => x.id === id) ?? fail('Cita no encontrada');
