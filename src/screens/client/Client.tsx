@@ -255,10 +255,15 @@ export function Home() {
           <div className="card"><p style={{ margin: 0 }} className="muted">No tienes ninguna cita pendiente.</p></div>
         )}
         <div className="row between" style={{ marginTop: 8, alignItems: 'baseline' }}>
-          <h2 className="sf" style={{ fontSize: 24 }}>{favs.length ? 'Tus favoritos' : (appts ?? []).length ? 'Lo que más reservas' : 'Nuestros servicios'}</h2>
+          <h2 className="sf" style={{ fontSize: 24 }}>Tus favoritos</h2>
           <Link to="/servicios" state={favs.length ? { tab: FAV_TAB } : undefined} className="ey sm" style={{ textDecoration: 'underline' }}>Ver todo</Link>
         </div>
-        {!favs.length && <p className="small soft" style={{ margin: '-8px 0 0' }}>Toca el corazón de un servicio o producto para guardarlo aquí.</p>}
+        {!favs.length && (
+          <Link to="/servicios" className="card row gap12" style={{ alignItems: 'center', textDecoration: 'none', color: 'inherit', marginTop: -6 }}>
+            <span className="fav on" style={{ position: 'static', flex: 'none', background: 'var(--nude)' }} aria-hidden><Icon n="heart" size={18} /></span>
+            <span className="small"><b style={{ fontWeight: 600 }}>Aún no tienes favoritos.</b> Toca el corazón de cualquier servicio o producto y lo tendrás aquí.</span>
+          </Link>
+        )}
       </div>
       {favs.length > 0 ? (
         <div className="carousel">
@@ -271,6 +276,8 @@ export function Home() {
           ))}
         </div>
       ) : (
+      <>
+      <h2 className="sf pad" style={{ fontSize: 24, paddingTop: 8, paddingBottom: 12 }}>{(appts ?? []).length ? 'Lo que más reservas' : 'Nuestros servicios'}</h2>
       <div className="carousel">
         {top.map((s) => (
           <div key={s.id} style={{ flex: 'none', width: 150 }}>
@@ -278,6 +285,7 @@ export function Home() {
           </div>
         ))}
       </div>
+      </>
       )}
     </>
   );
@@ -293,7 +301,7 @@ export function Services() {
   const loc = useLocation();
   const visible = services.filter((s) => s.visible);
   const prods = products.filter((p) => p.visible);
-  const cats = ['Todo', ...(favorites.length ? [FAV_TAB] : []), ...new Set(visible.map((s) => s.category)), ...(prods.length ? [PROD_TAB] : [])];
+  const cats = ['Todo', FAV_TAB, ...new Set(visible.map((s) => s.category)), ...(prods.length ? [PROD_TAB] : [])];
   const [cat, setCat] = useState<string>((loc.state as { tab?: string } | null)?.tab ?? 'Todo');
   const today = hoy(salon?.timezone);
   const chosen = visible.filter((s) => booking.selected.includes(s.id));
@@ -590,6 +598,7 @@ export function Account() {
     <div className="pad col gap16">
       <h1 className="sf" style={{ fontSize: 32 }}>Mi cuenta</h1>
       {isAdmin && <Link to="/panel" className="btn block">Abrir el panel de la peluquería</Link>}
+      <Link to="/servicios" state={{ tab: FAV_TAB }} className="btn2 block" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><Icon n="heart" size={18} />Mis favoritos</Link>
       <label className="ey sm soft" htmlFor="acc-n">Nombre</label>
       <input id="acc-n" className="inp" style={{ fontSize: 17 }} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
       <label className="ey sm soft" htmlFor="acc-e">Correo (opcional)</label>
