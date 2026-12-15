@@ -177,3 +177,43 @@ label.ey { display: block; }
 .promo .promobody { padding: 18px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
 .promoimg { aspect-ratio: 16 / 10; overflow: hidden; background: var(--nude); }
 .promoimg img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* Planilla de la agenda */
+.planilla { border: 1px solid var(--line2); overflow: auto; max-height: calc(100dvh - 170px); background: #fff; --colw: minmax(120px, 1fr); overscroll-behavior: contain; }
+.pl-head, .pl-body { display: grid; grid-template-columns: 52px repeat(var(--n, 6), var(--colw)); min-width: max-content; }
+.pl-head { position: sticky; top: 0; z-index: 3; background: #fff; border-bottom: 1px solid var(--ink); }
+.pl-day { padding: 10px 8px; font: 500 12px var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); display: flex; gap: 6px; align-items: center; border-left: 1px solid var(--line); min-width: 120px; }
+.pl-day b { color: var(--ink); font-weight: 600; }
+.pl-day.hoy { background: var(--ink); color: #fff; }
+.pl-day.hoy b { color: #fff; }
+.pl-count { margin-left: auto; font-size: 11px; color: var(--earth); }
+.pl-day.hoy .pl-count { color: var(--nude); }
+.pl-corner { position: sticky; left: 0; background: #fff; z-index: 4; }
+.pl-body { position: relative; }
+.pl-hours { position: sticky; left: 0; z-index: 2; background: #fff; border-right: 1px solid var(--line); }
+.pl-hours span { position: absolute; left: 6px; transform: translateY(-1px); font: 500 11px var(--sans); color: var(--soft); padding-top: 2px; }
+.pl-col { position: relative; border-left: 1px solid var(--line); min-width: 120px; cursor: copy; }
+.pl-col.hoy { background: #fdfaf8; }
+.pl-line { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); pointer-events: none; }
+.pl-closed { position: absolute; left: 0; right: 0; pointer-events: none; background: repeating-linear-gradient(135deg, #f4f1ef 0 6px, #ebe6e2 6px 7px); font: 500 10px var(--sans); letter-spacing: 0.1em; text-transform: uppercase; color: var(--soft); display: flex; align-items: center; justify-content: center; text-align: center; overflow: hidden; }
+.pl-now { position: absolute; left: 0; right: 0; border-top: 2px solid var(--bad); z-index: 2; pointer-events: none; }
+.pl-now::before { content: ''; position: absolute; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); }
+.pl-cita { position: absolute; left: 3px; right: 3px; z-index: 1; display: flex; flex-direction: column; gap: 2px; padding: 4px 6px; text-align: left; overflow: hidden; cursor: pointer;
+  border: 0; border-left: 4px solid var(--earth); background: var(--nude); color: var(--ink); font: 400 12px/1.25 var(--sans); }
+.pl-cita .pl-t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-cita .pl-s { color: #4a4340; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pl-cita .pl-p { color: var(--muted); font-size: 11px; margin-top: auto; }
+.pl-cita.change_pending { background: repeating-linear-gradient(135deg, #f7e9df 0 8px, #f3e0d3 8px 16px); border-left-color: #c47a4f; }
+.pl-cita.done { background: #2a2624; color: #fff; border-left-color: #111; }
+.pl-cita.done .pl-s, .pl-cita.done .pl-p { color: #ddd; }
+.pl-cita.no_show { background: #f0f0f0; color: #666; border-left-color: #999; text-decoration: line-through; }
+.pl-cita.cancelled, .pl-cita.rejected { background: #fff; color: var(--soft); border: 1px dashed var(--line2); border-left: 4px solid var(--line2); }
+.pl-cita.on { outline: 2px solid var(--ink); outline-offset: 1px; z-index: 2; }
+.lg { display: inline-block; width: 14px; height: 14px; border-left: 4px solid var(--earth); background: var(--nude); }
+.lg.change_pending { border-left-color: #c47a4f; background: #f3e0d3; }
+.lg.done { background: #2a2624; border-left-color: #111; }
+.lg.no_show { background: #f0f0f0; border-left-color: #999; }
+.lg.cerrado { border: 0; background: repeating-linear-gradient(135deg, #f4f1ef 0 3px, #e3ddd8 3px 4px); }
+@media (max-width: 760px) { .planilla { --colw: 128px; margin: 0 -16px; border-left: 0; border-right: 0; } }
+.pl-cita .pl-h { font-size: 11px; color: var(--earth); font-weight: 500; }
+.pl-cita.done .pl-h { color: var(--nude); }

@@ -66,13 +66,21 @@ export function Agenda() {
   const [params, setParams] = useSearchParams();
   const tz = salon!.timezone;
   // «Próximas»: las citas de los próximos 30 días, agrupadas por día (lo que la peluquera necesita al abrir)
-  const [mode, setMode] = useState<'next' | 'day' | 'week'>('next');
+  // La planilla es la vista por defecto; se recuerda la última que eligió
+  const [mode, setModeRaw] = useState<'grid' | 'next' | 'day' | 'week'>(() => {
+    try { return (localStorage.getItem('bd-agenda-vista') as 'grid' | 'next' | 'day' | 'week') || 'grid'; } catch { return 'grid'; }
+  });
+  const setMode = (m: 'grid' | 'next' | 'day' | 'week') => { setModeRaw(m); try { localStorage.setItem('bd-agenda-vista', m); } catch { /* sin almacenamiento */ } };
+  const [hours, setHours] = useState<Hours[]>([]);
+  const [closures, setClosures] = useState<Closure[]>([]);
+  useEffect(() => { Promise.all([api.hours(salon!.id), api.closures(salon!.id)]).then(([h, c]) => { setHours(h); setClosures(c); }).catch(() => {}); }, [api, salon, tick]);
   const [day, setDay] = useState(hoy(tz));
   const [list, setList] = useState<Appointment[] | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
-  const from = mode === 'week' ? sumaDias(day, 1 - isoDow(day)) : mode === 'next' ? hoy(tz) : day;
-  const to = sumaDias(from, mode === 'week' ? 7 : mode === 'next' ? 30 : 1);
+  const weekly = mode === 'week' || mode === 'grid';
+  const from = weekly ? sumaDias(day, 1 - isoDow(day)) : mode === 'next' ? hoy(tz) : day;
+  const to = sumaDias(from, weekly ? 7 : mode === 'next' ? 30 : 1);
   const load = useCallback(async () => {
     setList(await api.agenda(salon!.id, instante(from, '00:00', tz), instante(to, '00:00', tz)));
   }, [api, salon, from, to, tz]);
@@ -84,7 +92,8 @@ export function Agenda() {
     api.salonAppointment(id).then((a) => {
       if (a) {
         const d = parts(a.starts_at, tz).date;
-        if (d < hoy(tz) || d >= sumaDias(hoy(tz), 30)) { setMode('day'); setDay(d); } else setMode('next');
+        if (mode === 'grid') setDay(d);
+        else if (d < hoy(tz) || d >= sumaDias(hoy(tz), 30)) { setMode('day'); setDay(d); } else setMode('next');
         setShowAll(true); setSel(a.id);
       }
       setParams({}, { replace: true });
@@ -96,7 +105,7 @@ export function Agenda() {
   const days = mode === 'next' ? [...new Set(shown.map((a) => parts(a.starts_at, tz).date))].sort()
     : mode === 'week' ? Array.from({ length: 7 }, (_, i) => sumaDias(from, i)) : [day];
   const wide = typeof window !== 'undefined' && window.innerWidth >= 1000;
-  const title = mode === 'next' ? 'Próximas citas' : mode === 'week' ? `Semana del ${+from.slice(8)} al ${+sumaDias(from, 6).slice(8)}`
+  const title = mode === 'next' ? 'Próximas citas' : weekly ? `Semana del ${+from.slice(8)} al ${+sumaDias(from, 6).slice(8)}`
     : day === hoy(tz) ? `Hoy, ${fechaLarga(day).toLowerCase()}` : fechaLarga(day);
   const total = shown.filter((a) => ACTIVE.includes(a.status) && a.status !== 'no_show').reduce((s, a) => s + a.price_cents, 0);
   const activas = shown.filter((a) => ACTIVE.includes(a.status)).length;
@@ -106,18 +115,34 @@ export function Agenda() {
         <div><p className="ey">Agenda</p><h1 className="sf" style={{ fontSize: 34, lineHeight: 1.05, marginTop: 6 }}>{title}</h1>
           <p className="muted small" style={{ margin: '6px 0 0' }}>{activas} citas{mode === 'next' ? ' en los próximos 30 días' : ''} · {euros(total)} estimados</p></div>
         <div className="row wrap" style={{ gap: 6 }}>
+          <button className={'chip' + (mode === 'grid' ? ' on' : '')} onClick={() => setMode('grid')}>Planilla</button>
           <button className={'chip' + (mode === 'next' ? ' on' : '')} onClick={() => setMode('next')}>Próximas</button>
           <button className={'chip' + (mode === 'day' ? ' on' : '')} onClick={() => setMode('day')}>Día</button>
           <button className={'chip' + (mode === 'week' ? ' on' : '')} onClick={() => setMode('week')}>Semana</button>
           {mode !== 'next' && <>
-            <button className="chip" aria-label="Anterior" onClick={() => setDay(sumaDias(day, mode === 'week' ? -7 : -1))}>‹</button>
+            <button className="chip" aria-label="Anterior" onClick={() => setDay(sumaDias(day, weekly ? -7 : -1))}>‹</button>
             <button className="chip" onClick={() => setDay(hoy(tz))}>Hoy</button>
-            <button className="chip" aria-label="Siguiente" onClick={() => setDay(sumaDias(day, mode === 'week' ? 7 : 1))}>›</button>
+            <button className="chip" aria-label="Siguiente" onClick={() => setDay(sumaDias(day, weekly ? 7 : 1))}>›</button>
             <input type="date" className="chip" style={{ maxWidth: 150 }} aria-label="Ir a un día" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
           </>}
         </div>
       </div>
-      {list === null ? <Spinner /> : (
+      {list === null ? <Spinner /> : mode === 'grid' ? (
+        <>
+          <Planilla from={from} list={shown} hours={hours} closures={closures} tz={tz} sel={sel} onSel={setSel} onNew={openNew} />
+          <div className="row wrap between" style={{ gap: 12 }}>
+            <div className="row wrap gap12 small soft" aria-label="Leyenda">
+              <span className="row gap4" style={{ alignItems: 'center' }}><i className="lg confirmed" />Confirmada</span>
+              <span className="row gap4" style={{ alignItems: 'center' }}><i className="lg change_pending" />Cambio pendiente</span>
+              <span className="row gap4" style={{ alignItems: 'center' }}><i className="lg done" />Atendida</span>
+              <span className="row gap4" style={{ alignItems: 'center' }}><i className="lg no_show" />No vino</span>
+              <span className="row gap4" style={{ alignItems: 'center' }}><i className="lg cerrado" />Cerrado</span>
+            </div>
+            {hidden > 0 && <button className="btn3" onClick={() => setShowAll(!showAll)}>{showAll ? 'Ocultar' : 'Ver'} canceladas y rechazadas ({hidden})</button>}
+          </div>
+          {selected && <Sheet title={selected.client?.name ?? 'Cita'} onClose={() => setSel(null)}><Detail a={selected} onChanged={load} onDeleted={() => { setSel(null); load(); }} /></Sheet>}
+        </>
+      ) : (
         <div className="row wrap" style={{ alignItems: 'flex-start', gap: 18 }}>
           <div className="col gap16" style={{ flex: '1 1 380px', minWidth: 0 }}>
             {mode === 'next' && !days.length && <p className="muted" style={{ margin: 0 }}>No hay citas en los próximos 30 días.</p>}
@@ -155,6 +180,86 @@ export function Agenda() {
         </div>
       )}
     </>
+  );
+}
+
+// ───────── Planilla: la semana en una cuadrícula (días en columnas, horas en filas) ─────────
+const PX = 1.3; // píxeles por minuto (78 px la hora)
+const DIA3 = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const minutos = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+
+function Planilla({ from, list, hours, closures, tz, sel, onSel, onNew }: {
+  from: string; list: Appointment[]; hours: Hours[]; closures: Closure[]; tz: string; sel: string | null;
+  onSel: (id: string) => void; onNew: (d: string) => void;
+}) {
+  const today = hoy(tz);
+  const local = (iso: string) => { const p = parts(iso, tz); return { date: p.date, m: p.h * 60 + p.min }; };
+  const week = Array.from({ length: 7 }, (_, i) => sumaDias(from, i));
+  // Días que abre o que tienen alguna cita
+  const days = week.filter((d) => hours.some((h) => h.weekday === isoDow(d)) || list.some((a) => local(a.starts_at).date === d));
+  const opens = hours.map((h) => minutos(h.opens)), closes = hours.map((h) => minutos(h.closes));
+  const apS = list.map((a) => local(a.starts_at).m), apE = list.map((a) => local(a.starts_at).m + a.minutes);
+  const start = Math.floor(Math.min(9 * 60, ...opens, ...apS) / 60) * 60;
+  const end = Math.ceil(Math.max(20 * 60, ...closes, ...apE) / 60) * 60;
+  const H = (end - start) * PX;
+  const nowM = (() => { const p = parts(new Date(), tz); return p.h * 60 + p.min; })();
+  // Huecos cerrados de un día: fuera del horario y los cierres (vacaciones, festivos)
+  const closed = (d: string) => {
+    const open = hours.filter((h) => h.weekday === isoDow(d)).map((h) => [minutos(h.opens), minutos(h.closes)] as const).sort((a, b) => a[0] - b[0]);
+    const out: [number, number, string?][] = [];
+    let t = start;
+    for (const [o, c] of open) { if (o > t) out.push([t, o]); t = Math.max(t, c); }
+    if (t < end) out.push([t, end]);
+    for (const c of closures) {
+      const a = local(c.starts_at), b = local(c.ends_at);
+      if (a.date > d || b.date < d) continue;
+      out.push([a.date < d ? start : Math.max(start, a.m), b.date > d ? end : Math.min(end, b.m), c.reason ?? 'Cerrado']);
+    }
+    return out;
+  };
+  if (!days.length) return <div className="card"><p className="muted" style={{ margin: 0 }}>Esta semana no abre ningún día.</p></div>;
+  return (
+    <div className="planilla" role="grid" aria-label="Planilla de la semana" style={{ ['--n' as string]: days.length } as React.CSSProperties}>
+      <div className="pl-head" role="row">
+        <span className="pl-corner" />
+        {days.map((d) => (
+          <span key={d} role="columnheader" className={'pl-day' + (d === today ? ' hoy' : '')}>
+            <b>{DIA3[new Date(d + 'T12:00:00Z').getUTCDay()]}</b> {+d.slice(8)}
+            <span className="pl-count">{list.filter((a) => local(a.starts_at).date === d && ACTIVE.includes(a.status)).length || ''}</span>
+          </span>
+        ))}
+      </div>
+      <div className="pl-body" style={{ height: H }}>
+        <div className="pl-hours">
+          {Array.from({ length: (end - start) / 60 }, (_, i) => <span key={i} style={{ top: i * 60 * PX }}>{String(start / 60 + i).padStart(2, '0')}:00</span>)}
+        </div>
+        {days.map((d) => (
+          <div key={d} className={'pl-col' + (d === today ? ' hoy' : '')} role="gridcell"
+            onClick={(e) => { if (e.target === e.currentTarget) onNew(d); }} title="Toca un hueco vacío para crear una cita este día">
+            {Array.from({ length: (end - start) / 60 }, (_, i) => <i key={i} className="pl-line" style={{ top: i * 60 * PX }} />)}
+            {closed(d).map(([a, b, why], i) => b > a && (
+              <span key={i} className="pl-closed" style={{ top: (a - start) * PX, height: (b - a) * PX }}>{why && (b - a) * PX > 30 ? why : ''}</span>
+            ))}
+            {d === today && nowM > start && nowM < end && <i className="pl-now" style={{ top: (nowM - start) * PX }} aria-hidden />}
+            {list.filter((a) => local(a.starts_at).date === d).map((a) => {
+              const m = local(a.starts_at).m;
+              const h = Math.max(a.minutes * PX, 26);
+              return (
+                <button key={a.id} className={'pl-cita ' + a.status + (a.id === sel ? ' on' : '')} style={{ top: (m - start) * PX, height: h }}
+                  onClick={() => onSel(a.id)} aria-label={`${hora(a.starts_at, tz)}, ${a.client?.name ?? 'Clienta'}, ${textoCita(a)}, ${ESTADO[a.status]}`}>
+                  {h > 44 ? <>
+                    <span className="pl-h">{hora(a.starts_at, tz)} – {hora(a.ends_at, tz)}</span>
+                    <span className="pl-t">{a.client?.name ?? 'Clienta'}</span>
+                  </> : <span className="pl-t">{hora(a.starts_at, tz)} · {a.client?.name ?? 'Clienta'}</span>}
+                  {h > 64 && <span className="pl-s">{textoCita(a)}</span>}
+                  {h > 96 && <span className="pl-p">{euros(a.price_cents)}{a.status === 'change_pending' ? ' · cambio pendiente' : ''}</span>}
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
