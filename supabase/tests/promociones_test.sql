@@ -167,6 +167,27 @@ delete from promotions where id = current_setting('t.pk')::uuid;
 select t_ok(not exists (select 1 from promotion_items where promotion_id = current_setting('t.pk')::uuid), 'al borrar una promoción se van sus elementos');
 reset role;
 
+-- ───────── favoritos ─────────
+select t_as('00000000-0000-0000-0000-000000000002');
+insert into favorites (salon_id, service_id) values (t_salon(), t_svc('Mechas'));
+insert into favorites (salon_id, product_id) values (t_salon(), t_prod('Champú hidratante'));
+select t_ok((select count(*) from favorites) = 2, 'la clienta guarda un servicio y un producto en favoritos');
+select t_err($$insert into favorites (salon_id, service_id) values (t_salon(), t_svc('Mechas'))$$, 'duplicate key', 'no se repite el mismo favorito');
+select t_err($$insert into favorites (salon_id, product_id) values (t_salon(), t_prod('Aceite de argán'))$$, 'row-level security', 'ni se guarda un producto oculto');
+select t_err($$insert into favorites (user_id, salon_id, service_id) values ('00000000-0000-0000-0000-000000000005', t_salon(), t_svc('Matiz'))$$, 'row-level security', 'ni favoritos a nombre de otra');
+reset role;
+select t_as('00000000-0000-0000-0000-000000000005');
+select t_ok((select count(*) from favorites) = 0, 'cada una ve solo los suyos');
+with d as (delete from favorites returning 1) select t_ok(count(*) = 0, 'y no puede quitar los de otra') from d;
+reset role;
+select t_as('00000000-0000-0000-0000-000000000002');
+delete from favorites where service_id = t_svc('Mechas');
+select t_ok((select count(*) from favorites) = 1, 'la clienta quita un favorito');
+reset role;
+set role anon;
+select t_err($$select count(*) from favorites$$, 'permission denied', 'sin sesión no hay favoritos');
+reset role;
+
 -- Nadie llama al cálculo interno directamente
 select t_as('00000000-0000-0000-0000-000000000002');
 select t_err($$select _price(t_salon(), array[t_svc('Matiz')], '[]', current_date, null, null, null, true)$$, 'permission denied', 'el cálculo interno no se puede llamar desde la app');

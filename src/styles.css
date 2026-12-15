@@ -250,3 +250,8 @@ label.ey { display: block; }
 .planilla.one .pl-head { display: none; }
 .planilla.one .pl-col { min-width: 0; }
 @media (max-width: 760px) { .planilla.one { max-height: none; overflow: visible; } }
+
+/* Favoritos: corazón en la esquina de la tarjeta */
+.fav { position: absolute; right: 6px; bottom: 6px; z-index: 1; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: rgba(255,255,255,.88); color: var(--ink); cursor: pointer; }
+.fav.on { color: var(--earth); }
+.fav.on svg path { fill: currentColor; }

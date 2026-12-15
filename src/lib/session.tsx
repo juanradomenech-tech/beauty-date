@@ -1,7 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useRef, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createDemoApi } from './demo';
 import { createLiveApi } from './live';
-import type { Api, CartProduct, Product, Profile, Promotion, Salon, Service } from './types';
+import type { Api, CartProduct, Favorite, Product, Profile, Promotion, Salon, Service } from './types';
 
 const URL_ = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const KEY_ = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
@@ -18,6 +18,9 @@ type Ctx = {
   services: Service[];
   products: Product[];
   promotions: Promotion[];
+  favorites: Favorite[];
+  isFav: (kind: 's' | 'p', id: string) => boolean;
+  toggleFav: (kind: 's' | 'p', id: string) => Promise<void>;
   isAdmin: boolean;
   loading: boolean;
   error: string | null;
@@ -34,19 +37,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [services, setServices] = useState<Service[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [promotions, setPromotions] = useState<Promotion[]>([]);
+  const [favorites, setFavorites] = useState<Favorite[]>([]);
+  // Si la clienta toca un corazón mientras se carga la cuenta, la carga no debe pisar ese cambio
+  const favVersion = useRef(0);
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
+    const v0 = favVersion.current;
     try {
       const s = await api.salon(SALON_SLUG);
       const [u, svc] = await Promise.all([api.currentUser(), api.services(s.id)]);
       setSalon(s); setUser(u); setServices(svc);
       setIsAdmin(u ? await api.isAdmin(s.id) : false);
       // Productos y promociones solo con sesión (sin sesión no se ven)
-      if (u) { const [pr, pm] = await Promise.all([api.products(s.id), api.promotions(s.id)]); setProducts(pr); setPromotions(pm); }
-      else { setProducts([]); setPromotions([]); }
+      if (u) { const [pr, pm, fv] = await Promise.all([api.products(s.id), api.promotions(s.id), api.favorites(s.id)]); setProducts(pr); setPromotions(pm); if (favVersion.current === v0) setFavorites(fv); }
+      else { setProducts([]); setPromotions([]); setFavorites([]); }
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -63,8 +70,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => { reload(); return api.onAuthChange(() => { reload(); }); }, [reload]);
 
-  const value = useMemo(() => ({ api, user, salon, services, products, promotions, isAdmin, loading, error, reload, reloadServices, reloadCatalog }),
-    [user, salon, services, products, promotions, isAdmin, loading, error, reload, reloadServices, reloadCatalog]);
+  const isFav = useCallback((kind: 's' | 'p', id: string) => favorites.some((f) => (kind === 's' ? f.service_id === id : f.product_id === id)), [favorites]);
+  // Se marca al momento y se guarda detrás; si falla, se deshace
+  const toggleFav = useCallback(async (kind: 's' | 'p', id: string) => {
+    if (!salon) return;
+    const on = !isFav(kind, id);
+    const same = (f: Favorite) => (kind === 's' ? f.service_id === id : f.product_id === id);
+    const before = favorites;
+    favVersion.current++;
+    setFavorites(on ? [{ service_id: kind === 's' ? id : null, product_id: kind === 'p' ? id : null }, ...favorites] : favorites.filter((f) => !same(f)));
+    try { await api.setFavorite(salon.id, kind, id, on); } catch (e) { setFavorites(before); throw e; }
+  }, [salon, favorites, isFav]);
+  const value = useMemo(() => ({ api, user, salon, services, products, promotions, favorites, isFav, toggleFav, isAdmin, loading, error, reload, reloadServices, reloadCatalog }),
+    [user, salon, services, products, promotions, favorites, isFav, toggleFav, isAdmin, loading, error, reload, reloadServices, reloadCatalog]);
   return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>;
 }
 

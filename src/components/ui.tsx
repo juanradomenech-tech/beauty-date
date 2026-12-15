@@ -35,6 +35,16 @@ export function CatIcon({ cat, size = 40, stroke = 1 }: { cat: string; size?: nu
   );
 }
 
+/** Corazón para guardar en favoritos (esquina de la tarjeta) */
+export function FavButton({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
+  return (
+    <button type="button" className={'fav' + (on ? ' on' : '')} aria-pressed={on} aria-label={on ? `Quitar ${label} de favoritos` : `Guardar ${label} en favoritos`}
+      onClick={(e) => { e.stopPropagation(); onClick(); }}>
+      <Icon n="heart" size={18} />
+    </button>
+  );
+}
+
 /** − 2 + (unidades de un producto) */
 export function Stepper({ value, onChange, label, max = 10, small }: { value: number; onChange: (n: number) => void; label: string; max?: number; small?: boolean }) {
   return (
@@ -63,6 +73,7 @@ const I: Record<string, ReactNode> = {
   list: <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />,
   grid: <path d="M4 4h16v16H4zM4 10h16M4 16h16M10 4v16" />,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  heart: <path d="M12 20.5l-1.4-1.3C5.4 14.6 2 11.6 2 7.9 2 5 4.3 2.8 7.2 2.8c1.7 0 3.6.8 4.8 2.2 1.2-1.4 3.1-2.2 4.8-2.2C19.7 2.8 22 5 22 7.9c0 3.7-3.4 6.7-8.6 11.3z" />,
   panel: <><rect x="4" y="4" width="7" height="7" rx="1" /><rect x="13" y="4" width="7" height="7" rx="1" /><rect x="4" y="13" width="7" height="7" rx="1" /><rect x="13" y="13" width="7" height="7" rx="1" /></>,
 };
 export function Icon({ n, size = 22, stroke = 1.4 }: { n: keyof typeof I | string; size?: number; stroke?: number }) {

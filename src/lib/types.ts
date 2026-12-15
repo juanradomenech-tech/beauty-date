@@ -79,6 +79,9 @@ export type Quote = {
   coupon_error: string | null;
 };
 
+/** Favorito de la clienta: un servicio o un producto */
+export type Favorite = { service_id: string | null; product_id: string | null };
+
 export type Hours = { id?: number; salon_id: string; weekday: number; opens: string; closes: string };
 export type Closure = { id: number; salon_id: string; starts_at: string; ends_at: string; reason: string | null };
 
@@ -158,6 +161,8 @@ export interface Api {
   // clienta
   slots(salonId: string, serviceIds: string[], from: string, days: number, exclude?: string | null): Promise<string[]>;
   products(salonId: string): Promise<Product[]>;
+  favorites(salonId: string): Promise<Favorite[]>;
+  setFavorite(salonId: string, kind: 's' | 'p', id: string, on: boolean): Promise<void>;
   promotions(salonId: string): Promise<Promotion[]>;
   quote(salonId: string, serviceIds: string[], products: CartProduct[], start: string, code: string | null, exclude?: string | null): Promise<Quote>;
   book(salonId: string, serviceIds: string[], start: string, note: string, products?: CartProduct[], code?: string | null): Promise<string>;

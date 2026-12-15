@@ -4,7 +4,7 @@
 import { diaHora as diaHoraCap, hoy, instante, isoDow, sumaDias, telefonoE164 } from './format';
 import { freeSlots, overlaps, type Busy } from './slots';
 import { cotizar, normalizaCodigo } from './precios';
-import type { Api, Appointment, CartProduct, Client, Closure, Hours, Notice, Product, Profile, Promotion, Quote, Salon, Service, Status } from './types';
+import type { Api, Appointment, CartProduct, Favorite, Client, Closure, Hours, Notice, Product, Profile, Promotion, Quote, Salon, Service, Status } from './types';
 
 type DemoAppt = Appointment & { coupon_id?: string | null };
 type Store = {
@@ -15,6 +15,7 @@ type Store = {
   services: Service[];
   products: Product[];
   promotions: Promotion[];
+  favorites?: Favorite[];
   hours: Hours[];
   closures: Closure[];
   clients: Client[];
@@ -225,6 +226,13 @@ export function createDemoApi(): Api {
       return wait(freeSlots({ from, days, minutes, hours: st.hours, busy: busy(exclude), closures: closures(), rules: rules() }));
     },
     async products() { return wait([...st.products].sort((a, b) => a.position - b.position)); },
+    async favorites() { return wait([...(st.favorites ?? [])]); },
+    async setFavorite(_s, kind, id, on) {
+      const same = (f: Favorite) => (kind === 's' ? f.service_id === id : f.product_id === id);
+      const rest = (st.favorites ?? []).filter((f) => !same(f));
+      st.favorites = on ? [{ service_id: kind === 's' ? id : null, product_id: kind === 'p' ? id : null }, ...rest] : rest;
+      save();
+    },
     async promotions() { return wait([...st.promotions].sort((a, b) => a.created_at.localeCompare(b.created_at))); },
     async quote(_s, serviceIds, products, start, code, exclude) {
       await wait(0);

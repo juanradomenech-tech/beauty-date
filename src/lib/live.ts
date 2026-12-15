@@ -1,6 +1,6 @@
 // Conexión real con Supabase. Toda la lógica que importa (huecos, solapes, permisos) vive en la base de datos.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { Api, Appointment, CartProduct, Client, Closure, Hours, Notice, Product, Profile, Promotion, Quote, Salon, Service } from './types';
+import type { Api, Appointment, CartProduct, Favorite, Client, Closure, Hours, Notice, Product, Profile, Promotion, Quote, Salon, Service } from './types';
 
 const APPT = 'id,salon_id,client_id,starts_at,ends_at,minutes,price_cents,subtotal_cents,discount_cents,coupon_code,status,changed_by_salon,prev_starts_at,note,reject_reason,created_by,created_at,'
   + 'services:appointment_services(service_id,name,minutes,price_cents,position),products:appointment_products(product_id,name,price_cents,qty,position),'
@@ -79,6 +79,17 @@ export function createLiveApi(url: string, key: string): Api {
       const { data, error } = await sb.from('products').select('*').eq('salon_id', salonId).order('position');
       err(error);
       return data as Product[];
+    },
+    async favorites(salonId) {
+      const { data, error } = await sb.from('favorites').select('service_id,product_id').eq('salon_id', salonId).order('created_at', { ascending: false });
+      err(error);
+      return data as Favorite[];
+    },
+    async setFavorite(salonId, kind, id, on) {
+      const col = kind === 's' ? 'service_id' : 'product_id';
+      const { error } = on ? await sb.from('favorites').insert({ salon_id: salonId, [col]: id }) : await sb.from('favorites').delete().eq(col, id);
+      // Ya estaba guardado (otro dispositivo): no es un error
+      if (error && !(on && error.code === '23505')) err(error);
     },
     async promotions(salonId) {
       const { data, error } = await sb.from('promotions').select('*,items:promotion_items(service_id,product_id)').eq('salon_id', salonId).order('created_at');

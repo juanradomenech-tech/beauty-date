@@ -4,7 +4,7 @@ import { diaCorto, diaHora, diaLargo, duracion, ESTADO, euros, hora, hoy, parts,
 import { useBooking, useSession } from '../../lib/session';
 import type { Appointment, Notice, Product, Promotion, Quote, Service } from '../../lib/types';
 import { conPrecio, cotizar, etiquetaDescuento, fechasPromo, noCaducada, normalizaCodigo, resumenPromo } from '../../lib/precios';
-import { CatIcon, DemoBar, downloadIcs, Icon, Logo, Sheet, SlotPicker, Spinner, Stepper, tileColor, useToast } from '../../components/ui';
+import { CatIcon, DemoBar, downloadIcs, FavButton, Icon, Logo, Sheet, SlotPicker, Spinner, Stepper, tileColor, useToast } from '../../components/ui';
 
 /** «Corte mujer, Matiz + Champú ×2» */
 export const textoCita = (a: Appointment) =>
@@ -118,6 +118,13 @@ function ApptCard({ a, onChanged }: { a: Appointment; onChanged: () => void }) {
   );
 }
 
+function Fav({ kind, id, name }: { kind: 's' | 'p'; id: string; name: string }) {
+  const { isFav, toggleFav } = useSession();
+  const toast = useToast();
+  const on = isFav(kind, id);
+  return <FavButton on={on} label={name} onClick={() => toggleFav(kind, id).then(() => toast(on ? 'Quitado de favoritos' : 'Guardado en favoritos'), (e) => toast((e as Error).message, true))} />;
+}
+
 function ServiceCard({ s, on, onToggle, deal }: { s: Service; on: boolean; onToggle: () => void; deal?: string | null }) {
   return (
     <div className="col gap4">
@@ -125,6 +132,7 @@ function ServiceCard({ s, on, onToggle, deal }: { s: Service; on: boolean; onTog
         <CatIcon cat={s.category} />
         {deal && <span className="badge l">{deal}</span>}
         {on && <span className="badge">EN TU CITA</span>}
+        <Fav kind="s" id={s.id} name={s.name} />
       </div>
       <p className="ey sm soft" style={{ marginTop: 4 }}>{s.category}</p>
       <p style={{ margin: 0, fontSize: 15, lineHeight: 1.25, minHeight: 38 }}>{s.name}</p>
@@ -141,6 +149,7 @@ function ProductCard({ p, qty, onQty, deal }: { p: Product; qty: number; onQty: 
         {p.image_url ? <img src={p.image_url} alt={p.name} className="tileimg" loading="lazy" /> : <CatIcon cat="Producto" />}
         {deal && p.in_stock && <span className="badge l">{deal}</span>}
         {!p.in_stock ? <span className="badge out">AGOTADO</span> : qty > 0 && <span className="badge">EN TU CITA</span>}
+        <Fav kind="p" id={p.id} name={p.name} />
       </div>
       <p className="ey sm soft" style={{ marginTop: 4 }}>{p.brand ? `${p.brand} · ` : ''}{p.category}</p>
       <p style={{ margin: 0, fontSize: 15, lineHeight: 1.25, minHeight: 38 }}>{p.name}</p>
@@ -204,10 +213,13 @@ function PromoCard({ p }: { p: Promotion }) {
 
 // ───────── Inicio ─────────
 export function Home() {
-  const { salon, services, user } = useSession();
+  const { salon, services, products, promotions, favorites, user } = useSession();
   const booking = useBooking();
   const nav = useNavigate();
   const { upcoming, notices, load, appts } = useMine();
+  // Sus favoritos (lo último que guardó, primero)
+  const favs = favorites.map((f) => f.service_id ? { kind: 's' as const, s: services.find((x) => x.id === f.service_id && x.visible) } : { kind: 'p' as const, p: products.find((x) => x.id === f.product_id && x.visible) })
+    .filter((x) => ('s' in x ? x.s : x.p));
   const lastRejected = notices.find((n) => n.kind === 'rejected' && !n.read_at);
   const promos = usePromosPublicas();
   const top = useMemo(() => {
@@ -243,10 +255,22 @@ export function Home() {
           <div className="card"><p style={{ margin: 0 }} className="muted">No tienes ninguna cita pendiente.</p></div>
         )}
         <div className="row between" style={{ marginTop: 8, alignItems: 'baseline' }}>
-          <h2 className="sf" style={{ fontSize: 24 }}>{(appts ?? []).length ? 'Tus favoritos' : 'Nuestros servicios'}</h2>
-          <Link to="/servicios" className="ey sm" style={{ textDecoration: 'underline' }}>Ver todo</Link>
+          <h2 className="sf" style={{ fontSize: 24 }}>{favs.length ? 'Tus favoritos' : (appts ?? []).length ? 'Lo que más reservas' : 'Nuestros servicios'}</h2>
+          <Link to="/servicios" state={favs.length ? { tab: FAV_TAB } : undefined} className="ey sm" style={{ textDecoration: 'underline' }}>Ver todo</Link>
         </div>
+        {!favs.length && <p className="small soft" style={{ margin: '-8px 0 0' }}>Toca el corazón de un servicio o producto para guardarlo aquí.</p>}
       </div>
+      {favs.length > 0 ? (
+        <div className="carousel">
+          {favs.map((f) => (
+            <div key={'s' in f ? f.s!.id : f.p!.id} style={{ flex: 'none', width: 150 }}>
+              {'s' in f
+                ? <ServiceCard s={f.s!} on={booking.selected.includes(f.s!.id)} onToggle={() => { if (!booking.selected.includes(f.s!.id)) booking.toggle(f.s!.id); nav('/servicios', { state: { tab: FAV_TAB } }); }} deal={etiquetaDescuento('s', f.s!.id, f.s!.price_cents, promotions, hoy(salon.timezone))} />
+                : <ProductCard p={f.p!} qty={booking.products.find((x) => x.id === f.p!.id)?.qty ?? 0} onQty={(n) => booking.setQty(f.p!.id, n)} deal={etiquetaDescuento('p', f.p!.id, f.p!.price_cents, promotions, hoy(salon.timezone))} />}
+            </div>
+          ))}
+        </div>
+      ) : (
       <div className="carousel">
         {top.map((s) => (
           <div key={s.id} style={{ flex: 'none', width: 150 }}>
@@ -254,20 +278,22 @@ export function Home() {
           </div>
         ))}
       </div>
+      )}
     </>
   );
 }
 
 // ───────── Servicios y productos (con «cesta») ─────────
 const PROD_TAB = 'Productos';
+const FAV_TAB = '♥ Favoritos';
 export function Services() {
-  const { services, products, promotions, salon } = useSession();
+  const { services, products, promotions, salon, isFav, favorites } = useSession();
   const booking = useBooking();
   const nav = useNavigate();
   const loc = useLocation();
   const visible = services.filter((s) => s.visible);
   const prods = products.filter((p) => p.visible);
-  const cats = ['Todo', ...new Set(visible.map((s) => s.category)), ...(prods.length ? [PROD_TAB] : [])];
+  const cats = ['Todo', ...(favorites.length ? [FAV_TAB] : []), ...new Set(visible.map((s) => s.category)), ...(prods.length ? [PROD_TAB] : [])];
   const [cat, setCat] = useState<string>((loc.state as { tab?: string } | null)?.tab ?? 'Todo');
   const today = hoy(salon?.timezone);
   const chosen = visible.filter((s) => booking.selected.includes(s.id));
@@ -278,14 +304,22 @@ export function Services() {
     <>
       <div className="pad" style={{ paddingBottom: 0 }}>
         {booking.rescheduleId && <p className="ey earth" style={{ marginBottom: 8 }}>Cambiando tu cita</p>}
-        <h1 className="sf" style={{ fontSize: 32, lineHeight: 1.05 }}>{cat === PROD_TAB ? 'Nuestros productos' : 'Nuestros servicios'}</h1>
+        <h1 className="sf" style={{ fontSize: 32, lineHeight: 1.05 }}>{cat === PROD_TAB ? 'Nuestros productos' : cat === FAV_TAB ? 'Tus favoritos' : 'Nuestros servicios'}</h1>
         <p className="muted" style={{ margin: '6px 0 0', fontSize: 14 }}>{cat === PROD_TAB ? 'Te los preparamos para el día de tu cita y los pagas allí.' : 'Añade todos los que quieras a tu cita.'}</p>
       </div>
       <div className="tabs" role="tablist" style={{ padding: '8px 20px 0' }}>
         {cats.map((c) => <button key={c} role="tab" aria-selected={c === cat} className={'tab' + (c === cat ? ' on' : '')} onClick={() => setCat(c)}>{c}</button>)}
       </div>
       <div className="grid2" style={{ padding: '18px 20px 24px' }}>
-        {cat === PROD_TAB
+        {cat === FAV_TAB ? <>
+          {visible.filter((s) => isFav('s', s.id)).map((s) => (
+            <ServiceCard key={s.id} s={s} on={booking.selected.includes(s.id)} onToggle={() => booking.toggle(s.id)} deal={etiquetaDescuento('s', s.id, s.price_cents, promotions, today)} />
+          ))}
+          {prods.filter((p) => isFav('p', p.id)).map((p) => (
+            <ProductCard key={p.id} p={p} qty={booking.products.find((x) => x.id === p.id)?.qty ?? 0} onQty={(n) => booking.setQty(p.id, n)} deal={etiquetaDescuento('p', p.id, p.price_cents, promotions, today)} />
+          ))}
+          {!favorites.length && <p className="muted" style={{ gridColumn: '1 / -1', margin: 0 }}>Aún no has guardado ningún favorito. Toca el corazón de un servicio o producto.</p>}
+        </> : cat === PROD_TAB
           ? prods.map((p) => (
             <ProductCard key={p.id} p={p} qty={booking.products.find((x) => x.id === p.id)?.qty ?? 0} onQty={(n) => booking.setQty(p.id, n)}
               deal={etiquetaDescuento('p', p.id, p.price_cents, promotions, today)} />
