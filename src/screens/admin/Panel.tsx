@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import { diaHora, duracion, duracionCorta, ESTADO, euros, fechaLarga, hora, hoy, instante, isoDow, parts, sumaDias, telefonoBonito, telefonoE164 } from '../../lib/format';
 import { useSession } from '../../lib/session';
 import type { Appointment, CartProduct, Client, Closure, Hours, Notice, Product, PromoItem, PromoKind, Promotion, Service } from '../../lib/types';
@@ -17,6 +17,8 @@ export function PanelLayout() {
   const [notices, setNotices] = useState<Notice[]>([]);
   const [newFor, setNewFor] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  const [menu, setMenu] = useState(false);
+  const loc = useLocation();
   const loadN = useCallback(() => { if (salon) api.salonNotices(salon.id).then(setNotices).catch(() => {}); }, [api, salon]);
   useEffect(() => { loadN(); if (!salon) return; return api.watch(salon.id, () => { loadN(); setTick((t) => t + 1); }); }, [api, salon, loadN]);
   if (!salon) return <Spinner />;
@@ -30,6 +32,8 @@ export function PanelLayout() {
     );
   }
   const unread = notices.filter((n) => !n.read_at).length;
+  const SECC: Record<string, string> = { '': 'Agenda', avisos: 'Avisos', clientas: 'Clientas', servicios: 'Servicios', productos: 'Productos', promociones: 'Promociones', horario: 'Horario', resumen: 'Resumen', ajustes: 'Ajustes' };
+  const actual = SECC[loc.pathname.replace(/^\/panel\/?/, '').split('/')[0]] ?? 'Agenda';
   return (
     <div className="panel">
       <DemoBar />
@@ -37,11 +41,16 @@ export function PanelLayout() {
         <Logo to="/panel" sub={`${salon.name} · Panel de la peluquería`} />
         <div className="row">
           <Link to="/" className="btn3">Ver la app</Link>
-          <button className="btn sm" onClick={() => setNewFor(hoy(salon.timezone))}><Icon n="plus" size={16} />Nueva cita</button>
+          <button className="btn sm hide-movil" onClick={() => setNewFor(hoy(salon.timezone))}><Icon n="plus" size={16} />Nueva cita</button>
         </div>
       </header>
       <div className="pbody">
-        <nav className="pnav" aria-label="Secciones">
+        {/* En el móvil, las secciones se abren con este botón (así la agenda empieza arriba) */}
+        <button className="pnav-toggle" aria-expanded={menu} aria-controls="secciones" onClick={() => setMenu(!menu)}>
+          <span className="row gap8" style={{ alignItems: 'center' }}><Icon n="menu" size={18} />{actual}{unread > 0 && actual !== 'Avisos' && <span className="tag change_pending">{unread} avisos</span>}</span>
+          <span aria-hidden>{menu ? '▴' : '▾'}</span>
+        </button>
+        <nav id="secciones" className={'pnav' + (menu ? ' open' : '')} aria-label="Secciones" onClick={() => setMenu(false)}>
           <NavLink to="/panel" end>Agenda</NavLink>
           <NavLink to="/panel/avisos">Avisos{unread > 0 && <span className="tag change_pending" style={{ marginLeft: 8 }}>{unread}</span>}</NavLink>
           <NavLink to="/panel/clientas">Clientas</NavLink>
@@ -54,33 +63,43 @@ export function PanelLayout() {
         </nav>
         <main className="pmain"><Outlet context={{ openNew: (d?: string) => setNewFor(d ?? hoy(salon.timezone)), tick } satisfies PanelCtx} /></main>
       </div>
+      <button className="fab" aria-label="Nueva cita" onClick={() => setNewFor(hoy(salon.timezone))}><Icon n="plus" size={22} /></button>
       {newFor && <NewAppointment day={newFor} onClose={() => setNewFor(null)} onDone={() => { setNewFor(null); setTick((t) => t + 1); }} />}
     </div>
   );
 }
 
 // ───────── Agenda ─────────
+type Vista = 'list' | 'grid';
+const DIA1 = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
+const useMovil = () => {
+  const q = '(max-width: 760px)';
+  const [m, setM] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches);
+  useEffect(() => { const mq = window.matchMedia(q); const f = () => setM(mq.matches); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f); }, []);
+  return m;
+};
+
 export function Agenda() {
   const { api, salon } = useSession();
   const { tick, openNew } = usePanel();
   const [params, setParams] = useSearchParams();
   const tz = salon!.timezone;
-  // «Próximas»: las citas de los próximos 30 días, agrupadas por día (lo que la peluquera necesita al abrir)
-  // La planilla es la vista por defecto; se recuerda la última que eligió
-  const [mode, setModeRaw] = useState<'grid' | 'next' | 'day' | 'week'>(() => {
-    try { return (localStorage.getItem('bd-agenda-vista') as 'grid' | 'next' | 'day' | 'week') || 'grid'; } catch { return 'grid'; }
-  });
-  const setMode = (m: 'grid' | 'next' | 'day' | 'week') => { setModeRaw(m); try { localStorage.setItem('bd-agenda-vista', m); } catch { /* sin almacenamiento */ } };
-  const [hours, setHours] = useState<Hours[]>([]);
-  const [closures, setClosures] = useState<Closure[]>([]);
-  useEffect(() => { Promise.all([api.hours(salon!.id), api.closures(salon!.id)]).then(([h, c]) => { setHours(h); setClosures(c); }).catch(() => {}); }, [api, salon, tick]);
+  const movil = useMovil();
+  // Dos vistas: Lista (desde el día elegido, 30 días, agrupada por días) y Planilla (en el móvil, el día elegido; en el ordenador, la semana)
+  const [vista, setVistaRaw] = useState<Vista>(() => { try { return localStorage.getItem('bd-agenda-vista') === 'grid' ? 'grid' : 'list'; } catch { return 'list'; } });
+  const setVista = (v: Vista) => { setVistaRaw(v); try { localStorage.setItem('bd-agenda-vista', v); } catch { /* sin almacenamiento */ } };
   const [day, setDay] = useState(hoy(tz));
   const [list, setList] = useState<Appointment[] | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
-  const weekly = mode === 'week' || mode === 'grid';
-  const from = weekly ? sumaDias(day, 1 - isoDow(day)) : mode === 'next' ? hoy(tz) : day;
-  const to = sumaDias(from, weekly ? 7 : mode === 'next' ? 30 : 1);
+  const [hours, setHours] = useState<Hours[]>([]);
+  const [closures, setClosures] = useState<Closure[]>([]);
+  useEffect(() => { Promise.all([api.hours(salon!.id), api.closures(salon!.id)]).then(([h, c]) => { setHours(h); setClosures(c); }).catch(() => {}); }, [api, salon, tick]);
+  const today = hoy(tz);
+  const monday = sumaDias(day, 1 - isoDow(day));
+  const week = Array.from({ length: 7 }, (_, i) => sumaDias(monday, i));
+  const from = monday;
+  const to = sumaDias(day, 30) > sumaDias(monday, 7) ? sumaDias(day, 30) : sumaDias(monday, 7);
   const load = useCallback(async () => {
     setList(await api.agenda(salon!.id, instante(from, '00:00', tz), instante(to, '00:00', tz)));
   }, [api, salon, from, to, tz]);
@@ -90,72 +109,106 @@ export function Agenda() {
     const id = params.get('cita');
     if (!id) return;
     api.salonAppointment(id).then((a) => {
-      if (a) {
-        const d = parts(a.starts_at, tz).date;
-        if (mode === 'grid') setDay(d);
-        else if (d < hoy(tz) || d >= sumaDias(hoy(tz), 30)) { setMode('day'); setDay(d); } else setMode('next');
-        setShowAll(true); setSel(a.id);
-      }
+      if (a) { setDay(parts(a.starts_at, tz).date); setShowAll(true); setSel(a.id); }
       setParams({}, { replace: true });
     });
   }, [params]); // eslint-disable-line
-  const shown = (list ?? []).filter((a) => showAll || ACTIVE.includes(a.status) || a.id === sel);
-  const hidden = (list ?? []).length - (list ?? []).filter((a) => ACTIVE.includes(a.status)).length;
+  const dateOf = (a: Appointment) => parts(a.starts_at, tz).date;
+  const visible = (list ?? []).filter((a) => showAll || ACTIVE.includes(a.status) || a.id === sel);
+  const activeOn = (d: string) => (list ?? []).filter((a) => dateOf(a) === d && ACTIVE.includes(a.status)).length;
   const selected = list?.find((a) => a.id === sel) ?? null;
-  const days = mode === 'next' ? [...new Set(shown.map((a) => parts(a.starts_at, tz).date))].sort()
-    : mode === 'week' ? Array.from({ length: 7 }, (_, i) => sumaDias(from, i)) : [day];
-  const wide = typeof window !== 'undefined' && window.innerWidth >= 1000;
-  const title = mode === 'next' ? 'Próximas citas' : weekly ? `Semana del ${+from.slice(8)} al ${+sumaDias(from, 6).slice(8)}`
-    : day === hoy(tz) ? `Hoy, ${fechaLarga(day).toLowerCase()}` : fechaLarga(day);
-  const total = shown.filter((a) => ACTIVE.includes(a.status) && a.status !== 'no_show').reduce((s, a) => s + a.price_cents, 0);
-  const activas = shown.filter((a) => ACTIVE.includes(a.status)).length;
+  // Lista: desde el día elegido, 30 días
+  const listDays = [...new Set(visible.filter((a) => dateOf(a) >= day && dateOf(a) < sumaDias(day, 30)).map(dateOf))].sort();
+  const gridDays = movil ? [day] : week.filter((d) => hours.some((h) => h.weekday === isoDow(d)) || visible.some((a) => dateOf(a) === d));
+  const inRange = (a: Appointment) => (vista === 'grid' ? gridDays.includes(dateOf(a)) : dateOf(a) >= day && dateOf(a) < sumaDias(day, 30));
+  const hidden = (list ?? []).filter((a) => inRange(a) && !ACTIVE.includes(a.status)).length;
+  const counted = (list ?? []).filter((a) => inRange(a) && ACTIVE.includes(a.status));
+  const total = counted.filter((a) => a.status !== 'no_show').reduce((x, a) => x + a.price_cents, 0);
+  const wide = !movil && typeof window !== 'undefined' && window.innerWidth >= 1000;
+  const sub = vista === 'grid' && !movil ? `Semana del ${+monday.slice(8)} al ${+sumaDias(monday, 6).slice(8)}` : vista === 'grid' ? (day === today ? 'Hoy' : fechaLarga(day)) : day === today ? 'Desde hoy, 30 días' : `Desde el ${fechaLarga(day).toLowerCase()}, 30 días`;
+  // Deslizar en la planilla del móvil: día anterior o siguiente
+  const [touchX, setTouchX] = useState<number | null>(null);
+  const swipe = {
+    onTouchStart: (e: React.TouchEvent) => setTouchX(e.touches[0].clientX),
+    onTouchEnd: (e: React.TouchEvent) => {
+      if (touchX == null) return;
+      const dx = e.changedTouches[0].clientX - touchX;
+      if (Math.abs(dx) > 70) setDay(sumaDias(day, dx < 0 ? 1 : -1));
+      setTouchX(null);
+    },
+  };
   return (
     <>
-      <div className="row wrap between" style={{ alignItems: 'flex-end' }}>
-        <div><p className="ey">Agenda</p><h1 className="sf" style={{ fontSize: 34, lineHeight: 1.05, marginTop: 6 }}>{title}</h1>
-          <p className="muted small" style={{ margin: '6px 0 0' }}>{activas} citas{mode === 'next' ? ' en los próximos 30 días' : ''} · {euros(total)} estimados</p></div>
-        <div className="row wrap" style={{ gap: 6 }}>
-          <button className={'chip' + (mode === 'grid' ? ' on' : '')} onClick={() => setMode('grid')}>Planilla</button>
-          <button className={'chip' + (mode === 'next' ? ' on' : '')} onClick={() => setMode('next')}>Próximas</button>
-          <button className={'chip' + (mode === 'day' ? ' on' : '')} onClick={() => setMode('day')}>Día</button>
-          <button className={'chip' + (mode === 'week' ? ' on' : '')} onClick={() => setMode('week')}>Semana</button>
-          {mode !== 'next' && <>
-            <button className="chip" aria-label="Anterior" onClick={() => setDay(sumaDias(day, weekly ? -7 : -1))}>‹</button>
-            <button className="chip" onClick={() => setDay(hoy(tz))}>Hoy</button>
-            <button className="chip" aria-label="Siguiente" onClick={() => setDay(sumaDias(day, weekly ? 7 : 1))}>›</button>
-            <input type="date" className="chip" style={{ maxWidth: 150 }} aria-label="Ir a un día" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
-          </>}
+      <div className="ag-head">
+        <div className="grow">
+          <h1 className="sf" style={{ fontSize: movil ? 28 : 34, lineHeight: 1.05 }}>Agenda</h1>
+          <p className="muted small" style={{ margin: '4px 0 0' }}>{sub} · {counted.length} {counted.length === 1 ? 'cita' : 'citas'} · {euros(total)}</p>
+        </div>
+        <div className="seg" role="tablist" aria-label="Vista de la agenda">
+          <button role="tab" aria-selected={vista === 'list'} className={vista === 'list' ? 'on' : ''} onClick={() => setVista('list')}><Icon n="list" size={16} />Lista</button>
+          <button role="tab" aria-selected={vista === 'grid'} className={vista === 'grid' ? 'on' : ''} onClick={() => setVista('grid')}><Icon n="grid" size={16} />Planilla</button>
         </div>
       </div>
-      {list === null ? <Spinner /> : mode === 'grid' ? (
+
+      {/* Tira de la semana: toca un día; con ‹ › cambias de semana */}
+      <div className="wk" aria-label="Elegir día">
+        <button className="wk-arrow" aria-label="Semana anterior" onClick={() => setDay(sumaDias(day, -7))}>‹</button>
+        <div className="wk-days">
+          {week.map((d) => {
+            const n = activeOn(d);
+            const closedDay = !hours.some((h) => h.weekday === isoDow(d));
+            return (
+              <button key={d} className={'wk-day' + (d === day ? ' on' : '') + (d === today ? ' hoy' : '') + (closedDay ? ' off' : '')} aria-pressed={d === day}
+                aria-label={`${fechaLarga(d)}${d === today ? ' (hoy)' : ''}, ${n} ${n === 1 ? 'cita' : 'citas'}`} onClick={() => setDay(d)}>
+                <span className="wk-l">{DIA1[new Date(d + 'T12:00:00Z').getUTCDay()]}</span>
+                <span className="wk-n">{+d.slice(8)}</span>
+                <span className="wk-c">{n > 0 ? n : ''}</span>
+              </button>
+            );
+          })}
+        </div>
+        <button className="wk-arrow" aria-label="Semana siguiente" onClick={() => setDay(sumaDias(day, 7))}>›</button>
+      </div>
+      <div className="row between" style={{ marginTop: -6 }}>
+        <span className="small soft">{MES_ANO(day)}</span>
+        <span className="row gap8">
+          {day !== today && <button className="btn3" style={{ minHeight: 32 }} onClick={() => setDay(today)}>Hoy</button>}
+          <label className="btn3" style={{ minHeight: 32, cursor: 'pointer', position: 'relative' }}>Ir a fecha
+            <input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} style={{ position: 'absolute', inset: 0, opacity: 0 }} aria-label="Ir a una fecha" />
+          </label>
+        </span>
+      </div>
+
+      {list === null ? <Spinner /> : vista === 'grid' ? (
         <>
-          <Planilla from={from} list={shown} hours={hours} closures={closures} tz={tz} sel={sel} onSel={setSel} onNew={openNew} />
+          <div {...(movil ? swipe : {})}>
+            <Planilla days={gridDays} list={visible} hours={hours} closures={closures} tz={tz} sel={sel} onSel={setSel} onNew={openNew} one={movil} />
+          </div>
           <div className="row wrap between" style={{ gap: 12 }}>
             <div className="row wrap gap12 small soft" aria-label="Leyenda">
               <span className="row gap4" style={{ alignItems: 'center' }}><i className="lg confirmed" />Confirmada</span>
               <span className="row gap4" style={{ alignItems: 'center' }}><i className="lg change_pending" />Cambio pendiente</span>
               <span className="row gap4" style={{ alignItems: 'center' }}><i className="lg done" />Atendida</span>
-              <span className="row gap4" style={{ alignItems: 'center' }}><i className="lg no_show" />No vino</span>
               <span className="row gap4" style={{ alignItems: 'center' }}><i className="lg cerrado" />Cerrado</span>
             </div>
-            {hidden > 0 && <button className="btn3" onClick={() => setShowAll(!showAll)}>{showAll ? 'Ocultar' : 'Ver'} canceladas y rechazadas ({hidden})</button>}
+            {hidden > 0 && <button className="btn3" onClick={() => setShowAll(!showAll)}>{showAll ? 'Ocultar' : 'Ver'} canceladas ({hidden})</button>}
           </div>
+          {movil && <p className="small soft" style={{ margin: 0, textAlign: 'center' }}>Desliza a los lados para cambiar de día · toca un hueco para crear una cita</p>}
           {selected && <Sheet title={selected.client?.name ?? 'Cita'} onClose={() => setSel(null)}><Detail a={selected} onChanged={load} onDeleted={() => { setSel(null); load(); }} /></Sheet>}
         </>
       ) : (
         <div className="row wrap" style={{ alignItems: 'flex-start', gap: 18 }}>
           <div className="col gap16" style={{ flex: '1 1 380px', minWidth: 0 }}>
-            {mode === 'next' && !days.length && <p className="muted" style={{ margin: 0 }}>No hay citas en los próximos 30 días.</p>}
-            {days.map((d) => {
-              const items = shown.filter((a) => parts(a.starts_at, tz).date === d);
+            {!listDays.length && <div className="card"><p className="muted" style={{ margin: 0 }}>No hay citas en estos 30 días.</p></div>}
+            {listDays.map((d) => {
+              const items = visible.filter((a) => dateOf(a) === d);
               return (
                 <div key={d} className="col gap8">
-                  {mode !== 'day' && <div className="row between"><p className="ey">{d === hoy(tz) ? 'Hoy · ' : ''}{fechaLarga(d)}</p><button className="btn3" onClick={() => openNew(d)}>+ cita</button></div>}
-                  {!items.length && <p className="muted small" style={{ margin: 0 }}>Sin citas.</p>}
+                  <div className="row between"><p className="ey">{d === today ? 'Hoy · ' : ''}{fechaLarga(d)}</p><button className="btn3" style={{ minHeight: 32 }} onClick={() => openNew(d)}>+ cita</button></div>
                   {items.map((a) => (
                     <button key={a.id} className={'cita' + (a.id === sel ? ' on' : '') + (['rejected', 'cancelled'].includes(a.status) ? ' off' : '')} onClick={() => setSel(a.id)}>
                       <span className="t"><span style={{ display: 'block', font: '400 22px var(--serif)' }}>{hora(a.starts_at, tz)}</span><span className="small muted" style={{ whiteSpace: 'nowrap' }}>{duracionCorta(a.minutes)}</span></span>
-                      <span className="grow">
+                      <span className="grow" style={{ minWidth: 0 }}>
                         <span style={{ display: 'block', fontSize: 16, fontWeight: 500 }}>{a.client?.name ?? 'Clienta'}</span>
                         <span style={{ display: 'block', fontSize: 14, color: '#4a4340', marginTop: 2 }}>{textoCita(a)}</span>
                         {a.note && <span className="small soft" style={{ display: 'block', marginTop: 4 }}>«{a.note}»</span>}
@@ -168,7 +221,6 @@ export function Agenda() {
               );
             })}
             {hidden > 0 && <button className="btn3" style={{ alignSelf: 'flex-start' }} onClick={() => setShowAll(!showAll)}>{showAll ? 'Ocultar' : 'Ver'} canceladas y rechazadas ({hidden})</button>}
-            {mode === 'day' && <button className="btn2" style={{ alignSelf: 'flex-start' }} onClick={() => openNew(day)}>+ Nueva cita este día</button>}
           </div>
           {wide ? (
             <div className="card" style={{ flex: '1 1 320px', minWidth: 0, position: 'sticky', top: 90 }}>
@@ -183,20 +235,20 @@ export function Agenda() {
   );
 }
 
+const MESES_L = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const MES_ANO = (d: string) => { const s = MESES_L[+d.slice(5, 7) - 1]; return s[0].toUpperCase() + s.slice(1) + ' de ' + d.slice(0, 4); };
+
 // ───────── Planilla: la semana en una cuadrícula (días en columnas, horas en filas) ─────────
 const PX = 1.3; // píxeles por minuto (78 px la hora)
 const DIA3 = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const minutos = (t: string) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
 
-function Planilla({ from, list, hours, closures, tz, sel, onSel, onNew }: {
-  from: string; list: Appointment[]; hours: Hours[]; closures: Closure[]; tz: string; sel: string | null;
-  onSel: (id: string) => void; onNew: (d: string) => void;
+function Planilla({ days, list, hours, closures, tz, sel, onSel, onNew, one }: {
+  days: string[]; list: Appointment[]; hours: Hours[]; closures: Closure[]; tz: string; sel: string | null;
+  onSel: (id: string) => void; onNew: (d: string) => void; one?: boolean;
 }) {
   const today = hoy(tz);
   const local = (iso: string) => { const p = parts(iso, tz); return { date: p.date, m: p.h * 60 + p.min }; };
-  const week = Array.from({ length: 7 }, (_, i) => sumaDias(from, i));
-  // Días que abre o que tienen alguna cita
-  const days = week.filter((d) => hours.some((h) => h.weekday === isoDow(d)) || list.some((a) => local(a.starts_at).date === d));
   const opens = hours.map((h) => minutos(h.opens)), closes = hours.map((h) => minutos(h.closes));
   const apS = list.map((a) => local(a.starts_at).m), apE = list.map((a) => local(a.starts_at).m + a.minutes);
   const start = Math.floor(Math.min(9 * 60, ...opens, ...apS) / 60) * 60;
@@ -219,10 +271,10 @@ function Planilla({ from, list, hours, closures, tz, sel, onSel, onNew }: {
   };
   if (!days.length) return <div className="card"><p className="muted" style={{ margin: 0 }}>Esta semana no abre ningún día.</p></div>;
   return (
-    <div className="planilla" role="grid" aria-label="Planilla de la semana" style={{ ['--n' as string]: days.length } as React.CSSProperties}>
+    <div className={'planilla' + (one ? ' one' : '')} role="grid" aria-label={one ? 'Planilla del día' : 'Planilla de la semana'} style={{ ['--n' as string]: days.length } as React.CSSProperties}>
       <div className="pl-head" role="row">
         <span className="pl-corner" />
-        {days.map((d) => (
+        {!one && days.map((d) => (
           <span key={d} role="columnheader" className={'pl-day' + (d === today ? ' hoy' : '')}>
             <b>{DIA3[new Date(d + 'T12:00:00Z').getUTCDay()]}</b> {+d.slice(8)}
             <span className="pl-count">{list.filter((a) => local(a.starts_at).date === d && ACTIVE.includes(a.status)).length || ''}</span>

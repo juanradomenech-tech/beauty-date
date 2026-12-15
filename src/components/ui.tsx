@@ -60,6 +60,9 @@ const I: Record<string, ReactNode> = {
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   phone: <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  list: <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />,
+  grid: <path d="M4 4h16v16H4zM4 10h16M4 16h16M10 4v16" />,
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   panel: <><rect x="4" y="4" width="7" height="7" rx="1" /><rect x="13" y="4" width="7" height="7" rx="1" /><rect x="4" y="13" width="7" height="7" rx="1" /><rect x="13" y="13" width="7" height="7" rx="1" /></>,
 };
 export function Icon({ n, size = 22, stroke = 1.4 }: { n: keyof typeof I | string; size?: number; stroke?: number }) {

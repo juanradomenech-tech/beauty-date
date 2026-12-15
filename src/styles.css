@@ -124,8 +124,9 @@ label.ey { display: block; }
 @media (max-width: 760px) {
   .ptop { padding: calc(10px + var(--safe-top)) 16px 10px; }
   .pbody { padding: 0 16px 40px; gap: 14px; }
-  /* En el móvil, todas las secciones a la vista (3 × 3), sin nada escondido a la derecha */
-  .pnav { flex-basis: 100%; max-width: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding-top: 12px; }
+  /* En el móvil, las secciones se abren con «☰ Agenda ▾» (3 × 3, todas a la vista) */
+  .pnav { flex-basis: 100%; max-width: none; display: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .pnav.open { display: grid; }
   .pnav a { justify-content: center; gap: 6px; min-height: 44px; padding: 0 4px; border: 1px solid var(--line2); font-size: 11px; letter-spacing: 0.1em; text-align: center; }
   .pnav a.active { background: var(--ink); color: #fff; border: 1px solid var(--ink); }
 }
@@ -217,3 +218,35 @@ label.ey { display: block; }
 @media (max-width: 760px) { .planilla { --colw: 128px; margin: 0 -16px; border-left: 0; border-right: 0; } }
 .pl-cita .pl-h { font-size: 11px; color: var(--earth); font-weight: 500; }
 .pl-cita.done .pl-h { color: var(--nude); }
+
+/* Panel en el móvil: botón de secciones y botón flotante de nueva cita */
+.pnav-toggle { display: none; }
+.fab { display: none; }
+@media (max-width: 760px) {
+  .pnav-toggle { display: flex; flex-basis: 100%; align-items: center; justify-content: space-between; min-height: 46px; padding: 0 14px; margin-top: 10px; background: #fff; border: 1px solid var(--line2); font: 500 12px var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink); cursor: pointer; }
+  .hide-movil { display: none !important; }
+  .fab { display: flex; position: fixed; right: 16px; bottom: calc(18px + var(--safe-bottom)); z-index: 30; width: 58px; height: 58px; align-items: center; justify-content: center; background: var(--ink); color: #fff; border: 0; box-shadow: 0 6px 18px rgba(0,0,0,.25); cursor: pointer; }
+  .pmain { padding-bottom: 70px; }
+}
+/* Agenda: cabecera, Lista/Planilla y tira de la semana */
+.ag-head { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.seg { display: inline-flex; border: 1px solid var(--ink); }
+.seg button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 0; background: #fff; font: 500 12px var(--sans); letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; color: var(--ink); }
+.seg button.on { background: var(--ink); color: #fff; }
+.wk { display: flex; align-items: stretch; gap: 4px; }
+.wk-arrow { width: 34px; flex: none; border: 1px solid var(--line2); background: #fff; font-size: 20px; cursor: pointer; }
+.wk-days { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.wk-day { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 0 4px; border: 1px solid var(--line); background: #fff; cursor: pointer; min-height: 58px; }
+.wk-day .wk-l { font: 500 10px var(--sans); letter-spacing: 0.1em; color: var(--soft); }
+.wk-day .wk-n { font: 400 20px/1.1 var(--serif); color: var(--ink); }
+.wk-day .wk-c { font: 600 10px var(--sans); color: var(--earth); min-height: 12px; }
+.wk-day.off { background: #f7f4f2; }
+.wk-day.off .wk-n { color: var(--soft); }
+.wk-day.hoy { border-color: var(--earth); }
+.wk-day.on { background: var(--ink); border-color: var(--ink); }
+.wk-day.on .wk-l, .wk-day.on .wk-n { color: #fff; }
+.wk-day.on .wk-c { color: var(--nude); }
+.planilla.one { --colw: minmax(0, 1fr); }
+.planilla.one .pl-head { display: none; }
+.planilla.one .pl-col { min-width: 0; }
+@media (max-width: 760px) { .planilla.one { max-height: none; overflow: visible; } }
