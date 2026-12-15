@@ -597,7 +597,7 @@ export function ProductsAdmin() {
     <>
       <div className="row wrap between" style={{ alignItems: 'flex-end' }}>
         <div><p className="ey">Productos</p><h1 className="sf" style={{ fontSize: 34, marginTop: 6 }}>Catálogo</h1></div>
-        <button className="btn2 sm" onClick={() => setEdit({ salon_id: salon!.id, name: '', brand: '', category: cats[0] ?? '', description: '', price_cents: 0, in_stock: true, visible: true, position: (products[products.length - 1]?.position ?? 0) + 1 })}>+ Nuevo producto</button>
+        <button className="btn2 sm" onClick={() => setEdit({ salon_id: salon!.id, name: '', brand: '', category: cats[0] ?? 'Cuidado', description: '', in_stock: true, visible: true, position: (products[products.length - 1]?.position ?? 0) + 1 })}>+ Nuevo producto</button>
       </div>
       <p className="muted small" style={{ margin: 0 }}>Las clientas los añaden a su cita desde «Reservar» y los pagan en la peluquería. Si se acaba uno, márcalo como agotado.</p>
       {!products.length ? <div className="card"><p className="muted" style={{ margin: 0 }}>Aún no hay productos. Crea el primero con «+ Nuevo producto».</p></div> : (
@@ -638,6 +638,8 @@ function ProductSheet({ p, cats, onClose, onSaved }: { p: Partial<Product>; cats
   const [img, setImg] = useState<string | null>(p.image_url ?? null);
   const [uploading, setUploading] = useState(false);
   const [del, setDel] = useState(false);
+  const [errs, setErrs] = useState<{ name?: string; category?: string; price?: string; general?: string }>({});
+  const suggestions = [...new Set([...cats, 'Cuidado', 'Peinado', 'Color'])];
   async function pick(file: File | undefined) {
     if (!file) return;
     setUploading(true);
@@ -647,13 +649,20 @@ function ProductSheet({ p, cats, onClose, onSaved }: { p: Partial<Product>; cats
   }
   async function save() {
     const cents = centimos(f.price);
-    if (!f.name.trim() || !f.category.trim()) return toast('Escribe el nombre y la categoría', true);
-    if (!(cents >= 0 && cents <= 100000)) return toast('Revisa el precio', true);
+    // Los errores se ven en el propio formulario, junto a cada campo
+    const e: typeof errs = {};
+    if (!f.name.trim()) e.name = 'Escribe el nombre del producto';
+    if (!f.category.trim()) e.category = 'Elige o escribe una categoría';
+    if (!f.price.trim()) e.price = 'Escribe el precio';
+    else if (!(cents >= 0 && cents <= 100000)) e.price = 'Revisa el precio (por ejemplo, 14,50)';
+    setErrs(e);
+    if (Object.keys(e).length) { document.getElementById(e.name ? 'pn' : e.category ? 'pc' : 'pp')?.focus(); return; }
     try {
       await api.saveProduct({ ...p, salon_id: salon!.id, name: f.name.trim(), brand: f.brand.trim() || null, category: f.category.trim(), description: f.description.trim() || null, price_cents: cents, in_stock: f.in_stock, visible: f.visible, image_url: img });
       toast('Producto guardado'); onSaved();
-    } catch (e) { toast((e as Error).message, true); }
+    } catch (er) { setErrs({ general: (er as Error).message }); }
   }
+  const Err = ({ m }: { m?: string }) => (m ? <p className="small bad" role="alert" style={{ margin: '-6px 0 0' }}>{m}</p> : null);
   return (
     <Sheet title={p.id ? 'Editar producto' : 'Nuevo producto'} onClose={onClose}>
       <p className="ey">Foto</p>
@@ -672,19 +681,29 @@ function ProductSheet({ p, cats, onClose, onSaved }: { p: Partial<Product>; cats
         </div>
       </div>
       <label className="ey" htmlFor="pn">Nombre</label>
-      <input id="pn" className="box" value={f.name} maxLength={60} onChange={(e) => setF({ ...f, name: e.target.value })} />
-      <div className="row gap12">
-        <div className="grow col gap8"><label className="ey" htmlFor="pb">Marca (opcional)</label><input id="pb" className="box" value={f.brand} maxLength={40} onChange={(e) => setF({ ...f, brand: e.target.value })} /></div>
-        <div className="grow col gap8"><label className="ey" htmlFor="pc">Categoría</label><input id="pc" className="box" list="pcats" value={f.category} maxLength={30} placeholder="Cuidado" onChange={(e) => setF({ ...f, category: e.target.value })} /></div>
-      </div>
-      <datalist id="pcats">{cats.map((c) => <option key={c} value={c} />)}</datalist>
+      <input id="pn" className={'box' + (errs.name ? ' invalid' : '')} value={f.name} maxLength={60} placeholder="Champú hidratante" aria-invalid={!!errs.name}
+        onChange={(e) => { setF({ ...f, name: e.target.value }); setErrs({ ...errs, name: undefined }); }} />
+      <Err m={errs.name} />
+      <label className="ey" htmlFor="pb">Marca (opcional)</label>
+      <input id="pb" className="box" value={f.brand} maxLength={40} onChange={(e) => setF({ ...f, brand: e.target.value })} />
+      <label className="ey" htmlFor="pc">Categoría</label>
+      <div className="row gap8 wrap">{suggestions.map((c) => (
+        <button key={c} type="button" className={'chip' + (f.category === c ? ' on' : '')} aria-pressed={f.category === c}
+          onClick={() => { setF({ ...f, category: c }); setErrs({ ...errs, category: undefined }); }}>{c}</button>
+      ))}</div>
+      <input id="pc" className={'box' + (errs.category ? ' invalid' : '')} value={f.category} maxLength={30} aria-label="Categoría (o escribe otra)" placeholder="O escribe otra"
+        onChange={(e) => { setF({ ...f, category: e.target.value }); setErrs({ ...errs, category: undefined }); }} />
+      <Err m={errs.category} />
       <label className="ey" htmlFor="pd">Descripción (opcional)</label>
       <textarea id="pd" className="box" maxLength={200} placeholder="Para pelo seco o teñido. 300 ml." value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
       <label className="ey" htmlFor="pp">Precio (€)</label>
-      <input id="pp" className="box" inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} style={{ maxWidth: 160 }} />
+      <input id="pp" className={'box' + (errs.price ? ' invalid' : '')} inputMode="decimal" value={f.price} placeholder="14,50" aria-invalid={!!errs.price}
+        onChange={(e) => { setF({ ...f, price: e.target.value }); setErrs({ ...errs, price: undefined }); }} style={{ maxWidth: 160 }} />
+      <Err m={errs.price} />
       <label className="row gap8"><input type="checkbox" checked={f.in_stock} onChange={(e) => setF({ ...f, in_stock: e.target.checked })} style={CHECK} /> Hay existencias (si no, sale como «Agotado»)</label>
       <label className="row gap8"><input type="checkbox" checked={f.visible} onChange={(e) => setF({ ...f, visible: e.target.checked })} style={CHECK} /> Visible para las clientas</label>
-      <button className="btn" disabled={uploading} onClick={save}>Guardar</button>
+      {(errs.general || Object.values(errs).some(Boolean)) && <p className="small bad" role="alert" style={{ margin: 0 }}>{errs.general ?? 'Falta algún dato: revisa lo marcado en rojo.'}</p>}
+      <button className="btn" disabled={uploading} onClick={save}>{uploading ? 'Subiendo la foto…' : 'Guardar'}</button>
       {p.id && !del && <button className="btn3" style={{ color: 'var(--bad)' }} onClick={() => setDel(true)}>Borrar producto</button>}
       {del && <button className="btn danger" onClick={async () => { try { await api.deleteProduct(p.id!); toast('Producto borrado'); onSaved(); } catch (e) { toast((e as Error).message, true); } }}>Sí, borrar (las citas lo conservan y sale de sus promociones)</button>}
     </Sheet>
@@ -776,33 +795,36 @@ function PromotionSheet({ p, onClose, onSaved }: { p: Partial<Promotion>; onClos
   const [scope, setScope] = useState<'all' | 'some'>((p.items ?? []).length ? 'some' : 'all');
   const [del, setDel] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   const before = items.reduce((a, it) => a + ((it.service_id ? services.find((s) => s.id === it.service_id) : products.find((x) => x.id === it.product_id))?.price_cents ?? 0), 0);
+  const fail = (m: string) => { setErr(m); toast(m, true); };
   async function save() {
+    setErr(null);
     const row: Partial<Promotion> & { salon_id: string; kind: PromoKind } = {
       id: p.id, salon_id: salon!.id, kind, name: f.name.trim(), description: f.description.trim() || null,
       starts_on: f.from || null, ends_on: f.to || null, active: f.active, items: kind === 'pack' || scope === 'some' ? items : [],
     };
-    if (!row.name) return toast('Escribe el nombre de la promoción', true);
+    if (!row.name) return fail('Escribe el nombre de la promoción');
     if (kind === 'pack') {
       const c = centimos(f.pack);
-      if (items.length < 2) return toast('Elige al menos 2 servicios o productos para el pack', true);
-      if (!(c >= 0)) return toast('Escribe el precio del pack', true);
-      if (c >= before) return toast(`El pack tiene que costar menos de ${euros(before)} (lo que cuestan por separado)`, true);
+      if (items.length < 2) return fail('Elige al menos 2 servicios o productos para el pack');
+      if (!(c >= 0)) return fail('Escribe el precio del pack');
+      if (c >= before) return fail(`El pack tiene que costar menos de ${euros(before)} (lo que cuestan por separado)`);
       row.pack_price_cents = c;
     } else {
-      if (f.unit === 'pct') { const n = parseInt(f.value, 10); if (!(n >= 1 && n <= 100)) return toast('El descuento va del 1 al 100 %', true); row.percent = n; row.amount_cents = null; }
-      else { const c = centimos(f.value); if (!(c >= 1)) return toast('Escribe cuántos euros de descuento', true); row.amount_cents = c; row.percent = null; }
-      if (scope === 'some' && !items.length) return toast('Elige a qué se aplica, o marca «A todo»', true);
+      if (f.unit === 'pct') { const n = parseInt(f.value, 10); if (!(n >= 1 && n <= 100)) return fail('El descuento va del 1 al 100 %'); row.percent = n; row.amount_cents = null; }
+      else { const c = centimos(f.value); if (!(c >= 1)) return fail('Escribe cuántos euros de descuento'); row.amount_cents = c; row.percent = null; }
+      if (scope === 'some' && !items.length) return fail('Elige a qué se aplica, o marca «A todo»');
     }
     if (kind === 'coupon') {
       row.code = normalizaCodigo(f.code);
-      if (!/^[A-Z0-9-]{3,20}$/.test(row.code)) return toast('El código lleva de 3 a 20 letras (sin acentos ni ñ), números o guiones', true);
+      if (!/^[A-Z0-9-]{3,20}$/.test(row.code)) return fail('El código lleva de 3 a 20 letras (sin acentos ni ñ), números o guiones');
       const m = f.max.trim() ? parseInt(f.max, 10) : null;
-      if (m != null && !(m >= 1)) return toast('Revisa los usos máximos', true);
+      if (m != null && !(m >= 1)) return fail('Revisa los usos máximos');
       row.max_uses = m; row.once_per_client = f.once;
     }
     setBusy(true);
-    try { await api.savePromotion(row); toast('Promoción guardada'); onSaved(); } catch (e) { toast((e as Error).message, true); setBusy(false); }
+    try { await api.savePromotion(row); toast('Promoción guardada'); onSaved(); } catch (e) { fail((e as Error).message); setBusy(false); }
   }
   return (
     <Sheet title={p.id ? 'Editar promoción' : 'Nueva promoción'} onClose={onClose}>
@@ -851,6 +873,7 @@ function PromotionSheet({ p, onClose, onSaved }: { p: Partial<Promotion>; onClos
         <textarea id="pmd" className="box" maxLength={140} placeholder="El cuidado completo en una sola cita." value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
       </>}
       <label className="row gap8"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} style={CHECK} /> Activa (desmárcala para pausarla)</label>
+      {err && <p className="small bad" role="alert" style={{ margin: 0 }}>{err}</p>}
       <button className="btn" disabled={busy} onClick={save}>Guardar</button>
       {p.id && !del && <button className="btn3" style={{ color: 'var(--bad)' }} onClick={() => setDel(true)}>Borrar promoción</button>}
       {del && <button className="btn danger" onClick={async () => { try { await api.deletePromotion(p.id!); toast('Promoción borrada'); onSaved(); } catch (e) { toast((e as Error).message, true); } }}>Sí, borrar (las citas ya reservadas mantienen su precio)</button>}
