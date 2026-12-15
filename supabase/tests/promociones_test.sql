@@ -16,6 +16,13 @@ create function t_items(variadic x text[]) returns jsonb language sql stable sec
     from unnest(x) n left join services s on s.name = n left join products p on p.name = n $$;
 grant execute on function t_prod(text), t_items(text[]) to authenticated;
 
+-- ───────── el destacado de Ajustes pasó a Promociones ─────────
+select t_ok((select count(*) = 1 from promotions where kind = 'highlight' and name = 'Peinados de fiesta' and eyebrow = 'Navidad en H&G'),
+            'el destacado de Ajustes («Peinados de fiesta») es ahora una promoción');
+select t_ok((select count(*) from promotion_items pi join promotions p on p.id = pi.promotion_id where p.kind = 'highlight') = 2,
+            'con los servicios de Peinado');
+select t_ok((select banner_title is null from salons where slug = 'hg'), 'y ya no está en Ajustes');
+
 -- ───────── la peluquera prepara el catálogo y las promociones ─────────
 select t_as('00000000-0000-0000-0000-000000000001');
 insert into products (salon_id, name, brand, category, price_cents, position) values
@@ -33,6 +40,12 @@ select set_config('t.d2', salon_save_promotion(jsonb_build_object('salon_id', t_
 select set_config('t.d3', salon_save_promotion(jsonb_build_object('salon_id', t_salon(), 'kind', 'discount', 'name', 'Todo −10 %', 'percent', 10))::text, false);
 select set_config('t.pk', salon_save_promotion(jsonb_build_object('salon_id', t_salon(), 'kind', 'pack', 'name', 'Corte + hidratación', 'pack_price_cents', 2500, 'items', t_items('Corte mujer', 'Hidratación')))::text, false);
 select salon_save_promotion(jsonb_build_object('salon_id', t_salon(), 'kind', 'pack', 'name', 'Pack caro', 'pack_price_cents', 9000, 'items', t_items('Matiz', 'Lavar y peinar')));
+select set_config('t.h1', salon_save_promotion(jsonb_build_object('salon_id', t_salon(), 'kind', 'highlight', 'name', 'Novias 2027', 'eyebrow', 'Nuevo',
+  'description', 'Prueba de peinado incluida.', 'percent', 50, 'image_url', 'https://x.supabase.co/storage/v1/object/public/productos/a.jpg'))::text, false);
+select t_ok((select percent is null and eyebrow = 'Nuevo' and image_url like 'https://%' from promotions where id = current_setting('t.h1')::uuid),
+            'un destacado no lleva descuento aunque se lo manden, y guarda antetítulo y foto');
+select t_err($$select salon_save_promotion(jsonb_build_object('salon_id', t_salon(), 'kind', 'highlight', 'name', 'Mala', 'image_url', 'javascript:alert(1)'))$$,
+             'Foto no válida', 'la foto de una promoción tiene que ser https');
 select set_config('t.c1', salon_save_promotion(jsonb_build_object('salon_id', t_salon(), 'kind', 'coupon', 'name', 'Bienvenida', 'code', ' bienvenida ', 'percent', 10, 'max_uses', 2, 'once_per_client', true))::text, false);
 select salon_save_promotion(jsonb_build_object('salon_id', t_salon(), 'kind', 'coupon', 'name', 'Fiesta', 'code', 'FIESTA5', 'amount_cents', 500, 'ends_on', current_date, 'items', t_items('Recogido de fiesta')));
 select salon_save_promotion(jsonb_build_object('salon_id', t_salon(), 'kind', 'coupon', 'name', 'Matiz', 'code', 'MATIZ2', 'amount_cents', 200, 'items', t_items('Matiz')));
@@ -57,7 +70,7 @@ reset role;
 select t_as('00000000-0000-0000-0000-000000000002');
 select t_ok((select count(*) from products) = 3, 'la clienta ve los productos visibles (también los agotados), no los ocultos');
 select t_ok((select count(*) from promotions where kind = 'coupon') = 0, 'la clienta no ve los cupones ni sus códigos');
-select t_ok((select count(*) from promotions) = 5, 'pero sí los descuentos y los packs activos');
+select t_ok((select count(*) from promotions) = 7, 'pero sí los descuentos, los packs y los destacados activos');
 select t_ok((select count(*) from promotion_items pi join promotions p on p.id = pi.promotion_id) = (select count(*) from promotion_items), 'y solo los elementos de lo que puede ver');
 select t_err($$insert into products (salon_id, name, category, price_cents) values (t_salon(), 'Falso', 'X', 1)$$, 'row-level security', 'una clienta no puede crear productos');
 select t_err($$select salon_save_promotion(jsonb_build_object('salon_id', t_salon(), 'kind', 'discount', 'name', 'Yo', 'percent', 90))$$, 'Sin permiso', 'ni promociones');

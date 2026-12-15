@@ -712,6 +712,7 @@ function ProductSheet({ p, cats, onClose, onSaved }: { p: Partial<Product>; cats
 
 // ───────── Promociones ─────────
 const TIPOS: Record<PromoKind, { t: string; d: string }> = {
+  highlight: { t: 'Destacado', d: 'Una tarjeta para anunciar algo sin descuento (por ejemplo, «Peinados de fiesta»). Sale la primera en Inicio, con su botón de Reservar.' },
   discount: { t: 'Descuento', d: 'Un % o unos euros menos en lo que elijas (o en todo). Se aplica solo.' },
   pack: { t: 'Pack', d: 'Varios servicios o productos juntos por un precio. Se aplica solo si la clienta los elige todos.' },
   coupon: { t: 'Cupón', d: 'Un código que la clienta escribe al reservar. Solo lo conoce quien se lo des.' },
@@ -738,7 +739,7 @@ export function PromotionsAdmin() {
         <div><p className="ey">Promociones</p><h1 className="sf" style={{ fontSize: 34, marginTop: 6 }}>Descuentos, packs y cupones</h1></div>
         <button className="btn2 sm" onClick={() => setEdit({ salon_id: salon!.id, kind: 'discount', name: '', percent: 10, active: true, once_per_client: true, items: [] })}>+ Nueva promoción</button>
       </div>
-      <p className="muted small" style={{ margin: 0 }}>Los descuentos y los packs se aplican solos y las clientas los ven en Inicio. Los cupones solo valen con su código. Si a una cosa le tocan dos descuentos, se queda con el mejor; el cupón se suma al final.</p>
+      <p className="muted small" style={{ margin: 0 }}>Los destacados, los packs y los descuentos salen arriba en Inicio, en un carrusel (primero los destacados). Los packs y los descuentos se aplican solos. Los cupones solo valen con su código. Si a una cosa le tocan dos descuentos, se queda con el mejor; el cupón se suma al final.</p>
       {!list.length ? <div className="card"><p className="muted" style={{ margin: 0 }}>Aún no hay promociones.</p></div> : (
         <div className="col gap8">
           {list.map((p) => {
@@ -747,7 +748,11 @@ export function PromotionsAdmin() {
             return (
               <button key={p.id} className="cita" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6, textAlign: 'left', padding: 16 }} onClick={() => setEdit(p)} aria-label={`${TIPOS[p.kind].t} ${p.name}, ${e.t}`}>
                 <span className="row between"><span className={'kind' + (p.kind === 'coupon' ? ' coupon' : '')}>{TIPOS[p.kind].t}</span><span className={'tag ' + e.c}>{e.t}</span></span>
-                <span className="sf" style={{ fontSize: 22, lineHeight: 1.15 }}>{p.name}</span>
+                <span className="row gap12" style={{ alignItems: 'center' }}>
+                  {p.image_url && <span className="thumb"><img src={p.image_url} alt="" /></span>}
+                  <span className="sf" style={{ fontSize: 22, lineHeight: 1.15 }}>{p.name}</span>
+                </span>
+                {p.eyebrow && <span className="ey sm earth">{p.eyebrow}</span>}
                 <span style={{ fontSize: 15 }}>{p.kind === 'coupon' && <><b style={{ fontWeight: 600, letterSpacing: '0.06em' }}>{p.code}</b> · </>}{resumenPromo(p, services, products)}</span>
                 <span className="soft small">{fechasPromo(p) || 'Sin fechas'}{p.kind === 'coupon' ? ` · Usos: ${n}${p.max_uses ? ` de ${p.max_uses}` : ''}${p.once_per_client ? ' · una vez por clienta' : ''}` : ''}</span>
               </button>
@@ -796,16 +801,29 @@ function PromotionSheet({ p, onClose, onSaved }: { p: Partial<Promotion>; onClos
   const [del, setDel] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [eyebrow, setEyebrow] = useState(p.eyebrow ?? '');
+  const [img, setImg] = useState<string | null>(p.image_url ?? null);
+  const [uploading, setUploading] = useState(false);
+  async function pick(file: File | undefined) {
+    if (!file) return;
+    setUploading(true);
+    try { setImg(await api.uploadProductImage(salon!.id, await reducirFoto(file, 1400))); }
+    catch (e) { fail((e as Error).message || 'No se ha podido subir la foto'); }
+    finally { setUploading(false); }
+  }
   const before = items.reduce((a, it) => a + ((it.service_id ? services.find((s) => s.id === it.service_id) : products.find((x) => x.id === it.product_id))?.price_cents ?? 0), 0);
   const fail = (m: string) => { setErr(m); toast(m, true); };
   async function save() {
     setErr(null);
     const row: Partial<Promotion> & { salon_id: string; kind: PromoKind } = {
       id: p.id, salon_id: salon!.id, kind, name: f.name.trim(), description: f.description.trim() || null,
-      starts_on: f.from || null, ends_on: f.to || null, active: f.active, items: kind === 'pack' || scope === 'some' ? items : [],
+      starts_on: f.from || null, ends_on: f.to || null, active: f.active, items: kind === 'pack' || kind === 'highlight' || scope === 'some' ? items : [],
+      eyebrow: kind === 'coupon' ? null : eyebrow.trim() || null, image_url: kind === 'coupon' ? null : img,
     };
-    if (!row.name) return fail('Escribe el nombre de la promoción');
-    if (kind === 'pack') {
+    if (!row.name) return fail(kind === 'highlight' ? 'Escribe el título' : 'Escribe el nombre de la promoción');
+    if (kind === 'highlight') {
+      row.percent = null; row.amount_cents = null; row.pack_price_cents = null;
+    } else if (kind === 'pack') {
       const c = centimos(f.pack);
       if (items.length < 2) return fail('Elige al menos 2 servicios o productos para el pack');
       if (!(c >= 0)) return fail('Escribe el precio del pack');
@@ -829,15 +847,37 @@ function PromotionSheet({ p, onClose, onSaved }: { p: Partial<Promotion>; onClos
   return (
     <Sheet title={p.id ? 'Editar promoción' : 'Nueva promoción'} onClose={onClose}>
       <p className="ey">Tipo</p>
-      <div className="row gap8">{(Object.keys(TIPOS) as PromoKind[]).map((k) => <button key={k} className={'chip grow' + (k === kind ? ' on' : '')} aria-pressed={k === kind} onClick={() => setKind(k)}>{TIPOS[k].t}</button>)}</div>
+      <div className="grid2" style={{ gap: 8 }}>{(Object.keys(TIPOS) as PromoKind[]).map((k) => <button key={k} className={'chip' + (k === kind ? ' on' : '')} aria-pressed={k === kind} onClick={() => setKind(k)}>{TIPOS[k].t}</button>)}</div>
       <p className="muted small" style={{ margin: 0 }}>{TIPOS[kind].d}</p>
-      <label className="ey" htmlFor="pmn">Nombre</label>
-      <input id="pmn" className="box" value={f.name} maxLength={60} placeholder={kind === 'pack' ? 'Corte + hidratación' : kind === 'coupon' ? 'Bienvenida' : 'Mechas de invierno'} onChange={(e) => setF({ ...f, name: e.target.value })} />
+      {kind !== 'coupon' && <>
+        <p className="ey">Foto (opcional)</p>
+        <div className="row gap12" style={{ alignItems: 'center' }}>
+          <div className="promoimg" style={{ width: 150, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+            {img ? <img src={img} alt="" /> : <Icon n="tag" />}
+            {uploading && <span className="badge" style={{ left: 8, right: 8, textAlign: 'center' }}>SUBIENDO…</span>}
+          </div>
+          <div className="col gap8">
+            <label className="btn2 sm" style={{ cursor: uploading ? 'default' : 'pointer' }}>
+              {img ? 'Cambiar foto' : 'Añadir foto'}
+              <input type="file" accept="image/*" disabled={uploading} style={{ display: 'none' }} onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+            </label>
+            {img && !uploading && <button className="btn3" style={{ alignSelf: 'flex-start', paddingLeft: 0, minHeight: 32 }} onClick={() => setImg(null)}>Quitar foto</button>}
+          </div>
+        </div>
+        <label className="ey" htmlFor="pme">Antetítulo (opcional)</label>
+        <input id="pme" className="box" value={eyebrow} maxLength={40} placeholder={kind === 'highlight' ? 'Navidad en H&G' : kind === 'pack' ? 'Pack' : 'Descuento'} onChange={(e) => setEyebrow(e.target.value)} />
+      </>}
+      <label className="ey" htmlFor="pmn">{kind === 'highlight' ? 'Título' : 'Nombre'}</label>
+      <input id="pmn" className="box" value={f.name} maxLength={60} placeholder={kind === 'highlight' ? 'Peinados de fiesta' : kind === 'pack' ? 'Corte + hidratación' : kind === 'coupon' ? 'Bienvenida' : 'Mechas de invierno'} onChange={(e) => setF({ ...f, name: e.target.value })} />
       {kind === 'coupon' && <>
         <label className="ey" htmlFor="pmc">Código</label>
         <input id="pmc" className="box" value={f.code} maxLength={20} placeholder="BIENVENIDA" style={{ textTransform: 'uppercase', letterSpacing: '0.08em' }} autoCapitalize="characters" onChange={(e) => setF({ ...f, code: e.target.value })} />
       </>}
-      {kind === 'pack' ? <>
+      {kind === 'highlight' ? <>
+        <p className="ey">Qué anuncia (opcional)</p>
+        <p className="small soft" style={{ margin: 0 }}>Al pulsar «Reservar», la clienta va a la pestaña de lo que marques (por ejemplo, Peinado).</p>
+        <ItemPicker items={items} onChange={setItems} />
+      </> : kind === 'pack' ? <>
         <p className="ey">Qué lleva el pack</p>
         <ItemPicker items={items} onChange={setItems} />
         <label className="ey" htmlFor="pmp">Precio del pack (€)</label>
@@ -870,11 +910,11 @@ function PromotionSheet({ p, onClose, onSaved }: { p: Partial<Promotion>; onClos
       <p className="small soft" style={{ margin: 0 }}>Cuenta el día de la cita, no el día en que se reserva.</p>
       {kind !== 'coupon' && <>
         <label className="ey" htmlFor="pmd">Texto para las clientas (opcional)</label>
-        <textarea id="pmd" className="box" maxLength={140} placeholder="El cuidado completo en una sola cita." value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
+        <textarea id="pmd" className="box" maxLength={140} placeholder={kind === 'highlight' ? 'Recogidos y ondas para las cenas de diciembre.' : 'El cuidado completo en una sola cita.'} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
       </>}
       <label className="row gap8"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} style={CHECK} /> Activa (desmárcala para pausarla)</label>
       {err && <p className="small bad" role="alert" style={{ margin: 0 }}>{err}</p>}
-      <button className="btn" disabled={busy} onClick={save}>Guardar</button>
+      <button className="btn" disabled={busy || uploading} onClick={save}>{uploading ? 'Subiendo la foto…' : 'Guardar'}</button>
       {p.id && !del && <button className="btn3" style={{ color: 'var(--bad)' }} onClick={() => setDel(true)}>Borrar promoción</button>}
       {del && <button className="btn danger" onClick={async () => { try { await api.deletePromotion(p.id!); toast('Promoción borrada'); onSaved(); } catch (e) { toast((e as Error).message, true); } }}>Sí, borrar (las citas ya reservadas mantienen su precio)</button>}
     </Sheet>
@@ -984,10 +1024,9 @@ export function Settings() {
         <label className="small soft" htmlFor="a-ad">Dirección</label><input id="a-ad" className="box" value={f.address ?? ''} maxLength={120} onChange={(e) => setF({ ...f, address: e.target.value || null })} />
       </div>
       <div className="card col gap8">
-        <p className="ey">Destacado de la portada</p>
-        <label className="small soft" htmlFor="a-b1">Antetítulo</label><input id="a-b1" className="box" value={f.banner_eyebrow ?? ''} maxLength={40} onChange={(e) => setF({ ...f, banner_eyebrow: e.target.value || null })} />
-        <label className="small soft" htmlFor="a-b2">Título (vacío = sin destacado)</label><input id="a-b2" className="box" value={f.banner_title ?? ''} maxLength={60} onChange={(e) => setF({ ...f, banner_title: e.target.value || null })} />
-        <label className="small soft" htmlFor="a-b3">Texto</label><input id="a-b3" className="box" value={f.banner_text ?? ''} maxLength={140} onChange={(e) => setF({ ...f, banner_text: e.target.value || null })} />
+        <p className="ey">Tarjetas de Inicio</p>
+        <p className="muted small" style={{ margin: 0 }}>«Peinados de fiesta» y las demás tarjetas de arriba de Inicio se crean, cambian, pausan y ordenan en Promociones (tipo «Destacado»).</p>
+        <Link to="/panel/promociones" className="btn2 sm" style={{ alignSelf: 'flex-start' }}>Ir a Promociones</Link>
       </div>
       <div className="card col">
         <p className="ey" style={{ marginBottom: 6 }}>Reglas de reserva</p>

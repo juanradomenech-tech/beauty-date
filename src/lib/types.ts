@@ -43,7 +43,8 @@ export type Product = {
   image_url: string | null;
 };
 
-export type PromoKind = 'discount' | 'pack' | 'coupon';
+/** highlight = destacado: tarjeta de Inicio sin descuento (p. ej. «Peinados de fiesta») */
+export type PromoKind = 'discount' | 'pack' | 'coupon' | 'highlight';
 export type PromoItem = { service_id: string | null; product_id: string | null };
 export type Promotion = {
   id: string;
@@ -61,6 +62,8 @@ export type Promotion = {
   once_per_client: boolean;
   active: boolean;
   created_at: string;
+  eyebrow?: string | null;
+  image_url?: string | null;
   items: PromoItem[];
 };
 /** Producto en la cesta: id y unidades */

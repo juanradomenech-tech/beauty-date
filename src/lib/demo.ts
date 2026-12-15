@@ -8,7 +8,7 @@ import type { Api, Appointment, CartProduct, Client, Closure, Hours, Notice, Pro
 
 type DemoAppt = Appointment & { coupon_id?: string | null };
 type Store = {
-  v: 2;
+  v: 3;
   user: Profile | null;
   pendingPhone: string | null;
   salon: Salon;
@@ -23,7 +23,7 @@ type Store = {
   seq: number;
 };
 
-const KEY = 'beauty-date-demo-v2';
+const KEY = 'beauty-date-demo-v3';
 // En mitad de frase, en minúscula (igual que los avisos del servidor)
 const diaHora = (iso: string) => diaHoraCap(iso).replace(/^./, (c) => c.toLowerCase());
 const SALON_ID = 'salon-hg';
@@ -35,7 +35,7 @@ function seed(): Store {
   const salon: Salon = {
     id: SALON_ID, slug: 'hg', name: 'H&G', phone: '[teléfono de H&G]', address: '[dirección de H&G]', timezone: 'Europe/Madrid',
     slot_minutes: 15, buffer_minutes: 10, min_notice_minutes: 120, max_days: 60, cancel_hours: 24, reminder_hours: 24, sms_reminders: true,
-    banner_eyebrow: 'Navidad en H&G', banner_title: 'Peinados de fiesta', banner_text: 'Recogidos y ondas para las cenas de diciembre.',
+    banner_eyebrow: null, banner_title: null, banner_text: null, // el destacado es ahora una promoción («highlight»)
   };
   const S = (name: string, category: string, minutes: number, euros: number, position: number): Service =>
     ({ id: 'svc-' + position, salon_id: SALON_ID, name, category, minutes, price_cents: euros * 100, price_from: false, position, visible: true });
@@ -72,12 +72,14 @@ function seed(): Store {
   });
   const fin = sumaDias(hoy(), 30);
   const promotions = [
+    Pm({ id: 'promo-fiesta', kind: 'highlight', name: 'Peinados de fiesta', eyebrow: 'Navidad en H&G', description: 'Recogidos y ondas para las cenas de diciembre.',
+      items: [{ service_id: 'svc-7', product_id: null }, { service_id: 'svc-8', product_id: null }] }, 0),
     Pm({ id: 'promo-mechas', kind: 'discount', name: 'Mechas de invierno', description: 'Luz para el pelo en los meses oscuros.', percent: 20, ends_on: fin, items: [{ service_id: 'svc-5', product_id: null }] }, 1),
     Pm({ id: 'promo-pack', kind: 'pack', name: 'Corte + hidratación', description: 'El cuidado completo en una sola cita.', pack_price_cents: 2500, items: [{ service_id: 'svc-1', product_id: null }, { service_id: 'svc-9', product_id: null }] }, 2),
     Pm({ id: 'promo-argan', kind: 'discount', name: 'Aceite de argán', amount_cents: 500, items: [{ service_id: null, product_id: 'prod-3' }] }, 3),
     Pm({ id: 'promo-bienvenida', kind: 'coupon', name: 'Bienvenida', description: 'Para la primera cita.', code: 'BIENVENIDA', percent: 10, max_uses: 100 }, 4),
   ];
-  const st: Store = { v: 2, user: null, pendingPhone: null, salon, services, products, promotions, hours, closures: [], clients, appointments: [], notices: [], seq: 1 };
+  const st: Store = { v: 3, user: null, pendingPhone: null, salon, services, products, promotions, hours, closures: [], clients, appointments: [], notices: [], seq: 1 };
 
   // Citas de ejemplo en los próximos días de apertura (y hoy, si abre)
   const plan: [string, string, string[], string?][][] = [
@@ -146,7 +148,7 @@ function insertAppt(st: Store, clientId: string, start: string, serviceIds: stri
 export function createDemoApi(): Api {
   let st: Store;
   try { st = JSON.parse(localStorage.getItem(KEY) || 'null') as Store; } catch { st = null as unknown as Store; }
-  if (!st || st.v !== 2) st = seed();
+  if (!st || st.v !== 3) st = seed();
   const listeners = new Set<() => void>();
   const authListeners = new Set<() => void>();
   // Varias pestañas (clienta y peluquera) comparten los datos: si otra pestaña guarda, esta los vuelve a leer
@@ -388,7 +390,7 @@ export function createDemoApi(): Api {
       if (p.kind === 'pack') {
         if (items.length < 2) fail('Un pack lleva al menos 2 servicios o productos');
         if (p.pack_price_cents == null) fail('Escribe el precio del pack');
-      } else if ((p.percent == null) === (p.amount_cents == null)) fail('Elige un descuento en % o en euros');
+      } else if (p.kind !== 'highlight' && (p.percent == null) === (p.amount_cents == null)) fail('Elige un descuento en % o en euros');
       let code: string | null = null;
       if (p.kind === 'coupon') {
         code = normalizaCodigo(p.code);
@@ -398,7 +400,8 @@ export function createDemoApi(): Api {
       if (p.starts_on && p.ends_on && p.starts_on > p.ends_on) fail('La fecha de fin es anterior a la de inicio');
       const row: Promotion = {
         id: p.id ?? 'promo-' + uid(), salon_id: SALON_ID, kind: p.kind, name: p.name!.trim(), description: p.description?.trim() || null, code,
-        percent: p.kind === 'pack' ? null : p.percent ?? null, amount_cents: p.kind === 'pack' ? null : p.amount_cents ?? null,
+        percent: p.kind === 'discount' || p.kind === 'coupon' ? p.percent ?? null : null, amount_cents: p.kind === 'discount' || p.kind === 'coupon' ? p.amount_cents ?? null : null,
+        eyebrow: p.kind === 'coupon' ? null : p.eyebrow?.trim() || null, image_url: p.kind === 'coupon' ? null : p.image_url || null,
         pack_price_cents: p.kind === 'pack' ? p.pack_price_cents! : null, starts_on: p.starts_on || null, ends_on: p.ends_on || null,
         max_uses: p.kind === 'coupon' ? p.max_uses ?? null : null, once_per_client: p.kind === 'coupon' ? p.once_per_client ?? true : true,
         active: p.active ?? true, created_at: st.promotions.find((x) => x.id === p.id)?.created_at ?? new Date().toISOString(), items: items.map((it) => ({ service_id: it.service_id ?? null, product_id: it.product_id ?? null })),

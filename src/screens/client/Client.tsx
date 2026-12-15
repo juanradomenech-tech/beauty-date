@@ -157,8 +157,11 @@ function ProductCard({ p, qty, onQty, deal }: { p: Product; qty: number; onQty: 
 function usePromosPublicas() {
   const { promotions, services, products, salon } = useSession();
   const today = hoy(salon?.timezone);
+  const rank = { highlight: 0, pack: 1, discount: 2, coupon: 3 } as const;
   return promotions.filter((p) => p.kind !== 'coupon' && noCaducada(p, today)
-    && p.items.every((it) => (it.service_id ? services.some((s) => s.id === it.service_id && s.visible) : products.some((x) => x.id === it.product_id && x.visible))));
+    && (p.kind === 'highlight' || p.items.every((it) => (it.service_id ? services.some((s) => s.id === it.service_id && s.visible) : products.some((x) => x.id === it.product_id && x.visible)))))
+    // Destacados primero, luego packs y descuentos; dentro de cada tipo, lo más nuevo antes
+    .sort((a, b) => rank[a.kind] - rank[b.kind] || b.created_at.localeCompare(a.created_at));
 }
 
 function PromoCard({ p }: { p: Promotion }) {
@@ -176,16 +179,25 @@ function PromoCard({ p }: { p: Promotion }) {
     nav('/servicios', { state: { tab: onlyProducts ? 'Productos' : undefined } });
   }
   const outOfStock = p.items.some((it) => it.product_id && !products.find((x) => x.id === it.product_id)?.in_stock);
+  // «Reservar» abre la pestaña de lo que anuncia (p. ej. Peinado)
+  const firstSvc = services.find((s) => p.items.some((it) => it.service_id === s.id));
+  const tab = onlyProducts ? 'Productos' : firstSvc?.category;
+  const label = p.eyebrow || (p.kind === 'pack' ? 'Pack' : p.kind === 'discount' ? 'Descuento' : '');
+  const when = soon ? fechasPromo(p) : p.ends_on ? fechasPromo({ starts_on: null, ends_on: p.ends_on }) : '';
   return (
-    <div className={'promo' + (p.kind === 'pack' ? ' pack' : '')}>
-      <div className="row between"><span className="kind">{p.kind === 'pack' ? 'Pack' : 'Descuento'}</span><span className="ey sm soft">{soon ? fechasPromo(p) : p.ends_on ? fechasPromo({ starts_on: null, ends_on: p.ends_on }) : ''}</span></div>
-      <p className="sf" style={{ fontSize: 24, lineHeight: 1.1 }}>{p.name}</p>
-      <p style={{ margin: 0, fontSize: 15, fontWeight: 500 }}>{resumenPromo(p, services, products)}</p>
-      {p.description && <p className="muted" style={{ margin: 0, fontSize: 14 }}>{p.description}</p>}
-      {p.kind === 'pack'
-        ? <button className="btn sm" style={{ alignSelf: 'flex-start', marginTop: 4 }} disabled={outOfStock} onClick={addPack}>{outOfStock ? 'Agotado' : 'Añadir a mi cita'}</button>
-        : <button className="btn2 sm" style={{ alignSelf: 'flex-start', marginTop: 4 }} onClick={() => nav('/servicios', { state: { tab: onlyProducts ? 'Productos' : undefined } })}>{onlyProducts ? 'Ver productos' : 'Reservar'}</button>}
-      {soon && <p className="soft small" style={{ margin: 0 }}>Vale para citas a partir de esa fecha.</p>}
+    <div className={'promo' + (p.kind !== 'discount' ? ' pack' : '')}>
+      {p.image_url && <div className="promoimg"><img src={p.image_url} alt="" loading="lazy" /></div>}
+      <div className="promobody">
+        {(label || when) && <div className="row between gap8"><span className={p.kind === 'highlight' ? 'ey earth' : 'kind'}>{label}</span><span className="ey sm soft">{when}</span></div>}
+        <p className="sf" style={{ fontSize: p.kind === 'highlight' ? 30 : 24, lineHeight: 1.05 }}>{p.name}</p>
+        {p.kind !== 'highlight' && <p style={{ margin: 0, fontSize: 15, fontWeight: 500 }}>{resumenPromo(p, services, products)}</p>}
+        {p.description && <p className="muted" style={{ margin: 0, fontSize: 14 }}>{p.description}</p>}
+        <span className="grow" />
+        {p.kind === 'pack'
+          ? <button className="btn sm" style={{ alignSelf: 'flex-start', marginTop: 4 }} disabled={outOfStock} onClick={addPack}>{outOfStock ? 'Agotado' : 'Añadir a mi cita'}</button>
+          : <button className={(p.kind === 'highlight' ? 'btn' : 'btn2') + ' sm'} style={{ alignSelf: 'flex-start', marginTop: 4 }} onClick={() => { if (p.kind === 'highlight') booking.reset(); nav('/servicios', { state: { tab } }); }}>{onlyProducts ? 'Ver productos' : 'Reservar'}</button>}
+        {soon && <p className="soft small" style={{ margin: 0 }}>Vale para citas a partir de esa fecha.</p>}
+      </div>
     </div>
   );
 }
@@ -210,13 +222,13 @@ export function Home() {
   if (!salon) return <Spinner />;
   return (
     <>
-      {salon.banner_title && (
-        <div className="hero">
-          {salon.banner_eyebrow && <p className="ey earth">{salon.banner_eyebrow}</p>}
-          <h1 className="sf" style={{ fontSize: 38, lineHeight: 1.02 }}>{salon.banner_title}</h1>
-          {salon.banner_text && <p style={{ margin: 0, fontSize: 15, color: '#4a4340' }}>{salon.banner_text}</p>}
-          <button className="btn" style={{ alignSelf: 'flex-start', marginTop: 6 }} onClick={() => { booking.reset(); nav('/servicios'); }}>Reservar</button>
-        </div>
+      {promos.length > 0 && (
+        <section aria-label="Promociones" className="promos">
+          <div className="carousel snap" role="list">
+            {promos.map((p) => <div key={p.id} role="listitem" className="promoslot"><PromoCard p={p} /></div>)}
+          </div>
+          {promos.length > 1 && <p className="soft small" style={{ margin: '-14px 20px 0', textAlign: 'right' }} aria-hidden>Desliza para ver más →</p>}
+        </section>
       )}
       <div className="pad col gap16" style={{ paddingBottom: 8 }}>
         <h2 className="sf" style={{ fontSize: 30 }}>Hola, {user?.name}</h2>
@@ -242,12 +254,6 @@ export function Home() {
           </div>
         ))}
       </div>
-      {promos.length > 0 && (
-        <div className="pad col gap12" style={{ paddingTop: 0 }}>
-          <h2 className="sf" style={{ fontSize: 24 }}>Promociones</h2>
-          {promos.slice(0, 4).map((p) => <PromoCard key={p.id} p={p} />)}
-        </div>
-      )}
     </>
   );
 }

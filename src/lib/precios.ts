@@ -126,6 +126,7 @@ export function nombresDe(p: Promotion, services: Pick<Service, 'id' | 'name'>[]
 
 /** «20 % en Mechas», «Corte + Hidratación por 25 € (antes 30 €)», «10 % en todo» */
 export function resumenPromo(p: Promotion, services: Pick<Service, 'id' | 'name' | 'price_cents'>[], products: Pick<Product, 'id' | 'name' | 'price_cents'>[]) {
+  if (p.kind === 'highlight') return p.description ?? '';
   const names = nombresDe(p, services, products);
   if (p.kind === 'pack') {
     const before = p.items.reduce((a, it) => a + ((it.service_id ? services.find((s) => s.id === it.service_id) : products.find((x) => x.id === it.product_id))?.price_cents ?? 0), 0);

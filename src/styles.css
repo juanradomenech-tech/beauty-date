@@ -168,3 +168,12 @@ label.ey { display: block; }
 .thumb img { width: 100%; height: 100%; object-fit: cover; }
 
 .box.invalid { border-color: var(--bad); }
+
+/* Carrusel de promociones (arriba en Inicio) */
+.promos { padding-top: 16px; }
+.carousel.snap { scroll-snap-type: x mandatory; scroll-padding: 0 20px; align-items: stretch; padding-bottom: 22px; }
+.promoslot { flex: none; width: min(84vw, 340px); scroll-snap-align: start; display: flex; }
+.promoslot > .promo { flex: 1; padding: 0; gap: 0; }
+.promo .promobody { padding: 18px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.promoimg { aspect-ratio: 16 / 10; overflow: hidden; background: var(--nude); }
+.promoimg img { width: 100%; height: 100%; object-fit: cover; display: block; }
