@@ -83,7 +83,7 @@ function ApptCard({ a, onChanged }: { a: Appointment; onChanged: () => void }) {
         ) : (
           <>
             <div className="row between"><p className="ey">Tu próxima cita</p><span className="ey sm earth">{a.changed_by_salon ? `Cambiada por ${salon!.name}` : ESTADO[a.status]}</span></div>
-            <p className="sf" style={{ fontSize: 28, lineHeight: 1.1 }}>{diaCorto(a.starts_at, tz)} · {hora(a.starts_at, tz)}</p>
+            <p className="sf" style={{ fontSize: 28, lineHeight: 1.1 }}>{diaCorto(a.starts_at, tz)}<span style={{ display: 'block' }}>a las {hora(a.starts_at, tz)}</span></p>
           </>
         )}
         <p className="muted" style={{ margin: 0, fontSize: 14 }}>{textoCita(a)}</p>

@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { diaHora, duracion, euros, hora, instante, telefonoE164 } from '../format';
+import { describe, expect, it, vi } from 'vitest';
+import { diaCorto, diaHora, fechaLarga, duracion, euros, hora, instante, telefonoE164 } from '../format';
 import { freeSlots } from '../slots';
 import type { Hours } from '../types';
 
@@ -51,7 +51,13 @@ describe('fechas y formatos', () => {
     expect(instante('2027-03-28', '10:00')).toBe('2027-03-28T08:00:00.000Z'); // día del cambio de hora
   });
   it('textos', () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-12-16T10:00:00Z'));
     expect(diaHora('2026-12-15T08:30:00Z')).toBe('Martes 15 de diciembre, 9:30');
+    // Siempre con el mes, y con el año si no es el actual
+    expect(diaCorto('2026-12-16T15:00:00Z')).toBe('Miércoles 16 de diciembre');
+    expect(diaCorto('2027-01-01T08:30:00Z')).toBe('Viernes 1 de enero de 2027');
+    expect(fechaLarga('2027-01-01')).toBe('Viernes 1 de enero de 2027');
+    vi.useRealTimers();
     expect(duracion(105)).toBe('1 h 45 min');
     expect(euros(3300)).toBe('33 €');
     expect(euros(1250)).toBe('12,50 €');

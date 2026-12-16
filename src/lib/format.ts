@@ -16,13 +16,15 @@ export function parts(iso: string | Date, tz = TZ) {
 }
 
 export const hora = (iso: string, tz = TZ) => { const p = parts(iso, tz); return `${p.h}:${String(p.min).padStart(2, '0')}`; };
-export const diaCorto = (iso: string, tz = TZ) => { const p = parts(iso, tz); return `${cap(DIAS[p.wd])} ${p.d}`; };
-export const diaLargo = (iso: string, tz = TZ) => { const p = parts(iso, tz); return `${DIAS[p.wd]} ${p.d} de ${MESES[p.m - 1]}`; };
+// Siempre con el mes (y el año si no es el actual): «Viernes 1» solo no dice de qué mes es
+const anoSiOtro = (y: number, tz: string) => (y !== parts(new Date(), tz).y ? ` de ${y}` : '');
+export const diaLargo = (iso: string, tz = TZ) => { const p = parts(iso, tz); return `${DIAS[p.wd]} ${p.d} de ${MESES[p.m - 1]}${anoSiOtro(p.y, tz)}`; };
+export const diaCorto = (iso: string, tz = TZ) => cap(diaLargo(iso, tz));
 export const diaHora = (iso: string, tz = TZ) => `${cap(diaLargo(iso, tz))}, ${hora(iso, tz)}`;
 export const diaSemanaCorto = (date: string) => DIAS_C[new Date(date + 'T12:00:00Z').getUTCDay()];
 export const diaNum = (date: string) => +date.slice(8, 10);
 export const mesDe = (date: string) => cap(MESES[+date.slice(5, 7) - 1]);
-export const fechaLarga = (date: string) => { const d = new Date(date + 'T12:00:00Z'); return `${cap(DIAS[d.getUTCDay()])} ${d.getUTCDate()} de ${MESES[d.getUTCMonth()]}`; };
+export const fechaLarga = (date: string) => { const d = new Date(date + 'T12:00:00Z'); return `${cap(DIAS[d.getUTCDay()])} ${d.getUTCDate()} de ${MESES[d.getUTCMonth()]}${anoSiOtro(d.getUTCFullYear(), TZ)}`; };
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export const euros = (cents: number) => {
