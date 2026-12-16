@@ -109,7 +109,12 @@ export function Agenda() {
     const id = params.get('cita');
     if (!id) return;
     api.salonAppointment(id).then((a) => {
-      if (a) { setDay(parts(a.starts_at, tz).date); setShowAll(true); setSel(a.id); }
+      if (a) {
+        // En la lista solo se mueve si la cita queda fuera de los 30 días que se ven (así no desaparecen las de antes)
+        const d = parts(a.starts_at, tz).date;
+        if (vista === 'grid' || d < day || d >= sumaDias(day, 30)) setDay(d);
+        setShowAll(true); setSel(a.id);
+      }
       setParams({}, { replace: true });
     });
   }, [params]); // eslint-disable-line
