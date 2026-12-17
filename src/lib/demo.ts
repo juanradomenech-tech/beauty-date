@@ -1,5 +1,5 @@
 // Modo demostración: todo funciona en el propio navegador, sin servidor ni SMS.
-// Código de acceso: 123456. La misma persona es clienta, peluquera de H&G y administradora de Beauty Date,
+// Código de acceso: 123456. La misma persona es clienta, peluquera de H&G y administradora de Glam Date,
 // para poder probar todas las partes. Hay otra peluquería aprobada (Salón Marta) y una pendiente (Barbería Ramón).
 import { diaHora as diaHoraCap, hoy, instante, isoDow, sumaDias, telefonoE164 } from './format';
 import { freeSlots, overlaps, type Busy } from './slots';
@@ -282,7 +282,7 @@ export function createDemoApi(): Api {
       if (n.name.trim().length < 2) fail('Escribe el nombre de la peluquería');
       if (n.town.trim().length < 2) fail('Escribe el pueblo o la ciudad');
       if (n.phone.trim().length < 9) fail('Escribe el teléfono de la peluquería');
-      if (st.salons.filter((s) => s.created_by === ME).length >= 3) fail('Ya has dado de alta 3 peluquerías. Para más, escribe a Beauty Date.');
+      if (st.salons.filter((s) => s.created_by === ME).length >= 3) fail('Ya has dado de alta 3 peluquerías. Para más, escribe a Glam Date.');
       const base = plain(n.name.trim()).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30).replace(/-+$/, '') || 'peluqueria';
       let slug = base.length < 2 ? 'peluqueria' : base, i = 1;
       while (st.salons.some((s) => s.slug === slug)) slug = `${base}-${++i}`;
@@ -294,7 +294,7 @@ export function createDemoApi(): Api {
       // Servicios de partida según el tipo (como _plantilla_servicios en la base de datos)
       plantillaDe(n.kind || 'Peluquería').forEach((t, i) => st.services.push({ id: 'svc-' + uid(), salon_id: id, name: t.name, category: t.category, minutes: t.minutes,
         price_cents: t.euros * 100, price_from: !!t.from, position: i + 1, visible: true }));
-      // En la demostración, la misma persona es la administradora de Beauty Date
+      // En la demostración, la misma persona es la administradora de Glam Date
       st.notices.unshift({ id: st.seq++, audience: 'client', appointment_id: null, kind: 'salon_new', title: 'Peluquería nueva por aprobar',
         body: `${n.name.trim()} · ${n.town.trim()} · alta de ${st.user!.name} (${st.user!.phone ?? 'sin móvil'})`, read_at: null, created_at: new Date().toISOString(), user_id: ME, salon_id: id });
       save();
@@ -315,8 +315,8 @@ export function createDemoApi(): Api {
       const s = sal(sid);
       if (s.status === status) return;
       s.status = status;
-      if (status === 'active') notifySalon(sid, 'salon_approved', 'Tu peluquería ya está en Beauty Date', `${s.name} ya aparece en el buscador y tus clientas pueden reservar. Comparte tu enlace o tu QR desde Ajustes.`);
-      if (status === 'suspended') notifySalon(sid, 'salon_suspended', 'Tu peluquería está en pausa', `${s.name} no aparece en el buscador y las clientas no pueden reservar. Escribe a Beauty Date si es un error.`);
+      if (status === 'active') notifySalon(sid, 'salon_approved', 'Tu peluquería ya está en Glam Date', `${s.name} ya aparece en el buscador y tus clientas pueden reservar. Comparte tu enlace o tu QR desde Ajustes.`);
+      if (status === 'suspended') notifySalon(sid, 'salon_suspended', 'Tu peluquería está en pausa', `${s.name} no aparece en el buscador y las clientas no pueden reservar. Escribe a Glam Date si es un error.`);
       save();
     },
 
@@ -536,7 +536,7 @@ export function createDemoApi(): Api {
     async addClosure(sid, startsAt, endsAt, reason) { st.closures.push({ id: st.seq++, salon_id: sid, starts_at: startsAt, ends_at: endsAt, reason: reason || null }); save(); },
     async deleteClosure(id) { st.closures = st.closures.filter((c) => c.id !== id); save(); },
     async saveSalon(id, patch) {
-      const { status: _s, id: _i, slug: _g, ...rest } = patch; void _s; void _i; void _g; // el estado lo cambia solo Beauty Date
+      const { status: _s, id: _i, slug: _g, ...rest } = patch; void _s; void _i; void _g; // el estado lo cambia solo Glam Date
       Object.assign(sal(id), rest); save();
     },
     async salonNotices(sid) { return wait(st.notices.filter((n) => n.audience === 'salon' && n.salon_id === sid)); },

@@ -1,4 +1,4 @@
-# Beauty Date · compila la app de iPhone y la sube a App Store Connect (TestFlight).
+# Glam Date · compila la app de iPhone y la sube a App Store Connect (TestFlight).
 # - Se lanza a mano (Actions → «App de iPhone (TestFlight)» → Run workflow) o con un commit en main que lleve [ios].
 # - Firma con fastlane match (ios/fastlane/Fastfile) usando los MISMOS certificados que PFP, Personal Memory y PH
 #   (rama certificados-ios del repo personal-finance-pro-codigo): no se crea otro certificado de distribución.

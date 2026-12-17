@@ -1,4 +1,4 @@
-name: Publicar Beauty Date
+name: Publicar Glam Date
 
 # Cada push a main: pruebas → compilación → GitHub Pages.
 # La app queda en https://<dominio>/<BD_PATH>/ (ruta secreta hasta el lanzamiento); la portada dice «Próximamente».
@@ -49,7 +49,7 @@ jobs:
         run: |
           mkdir -p site/"$BD_PATH"
           cp -r dist/. site/"$BD_PATH"/
-          printf '%s\n' '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Próximamente</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 Helvetica,Arial,sans-serif;color:#111;background:#fff}p{letter-spacing:.32em;text-transform:uppercase}</style></head><body><p>Beauty Date · Próximamente</p></body></html>' > site/index.html
+          printf '%s\n' '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Próximamente</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 Helvetica,Arial,sans-serif;color:#111;background:#fff}p{letter-spacing:.32em;text-transform:uppercase}</style></head><body><p>Glam Date · Próximamente</p></body></html>' > site/index.html
           cp site/index.html site/404.html
           printf 'User-agent: *\nDisallow: /\n' > site/robots.txt
       - uses: actions/upload-pages-artifact@v3

@@ -4,13 +4,13 @@ import { diaNum, diaSemanaCorto, hora, hoy, mesDe, parts, sumaDias, TZ } from '.
 import { useSession } from '../lib/session';
 import { shareIcs } from '../lib/native';
 
-/** «BEAUTY DATE» y debajo la peluquería elegida (si se pasa onSub, tocarla abre el cambio de peluquería) */
+/** «GLAM DATE» y debajo la peluquería elegida (si se pasa onSub, tocarla abre el cambio de peluquería) */
 export function Logo({ to = '/', sub, onSub }: { to?: string; sub?: string; onSub?: () => void }) {
   const { salon } = useSession();
   const text = sub ?? (salon ? `${salon.name} · ${salon.kind}` : 'Reserva en tu peluquería');
   return (
     <div className="logo">
-      <Link to={to} className="logo-w" aria-label="Beauty Date, inicio"><p className="w">BEAUTY<span>DATE</span></p></Link>
+      <Link to={to} className="logo-w" aria-label="Glam Date, inicio"><p className="w">GLAM<span>DATE</span></p></Link>
       {onSub
         ? <button type="button" className="ey s logo-sub" onClick={onSub} aria-label={`${text}. Cambiar de peluquería`}><span className="logo-t">{text}</span><span aria-hidden>▾</span></button>
         : <p className="ey s">{text}</p>}
@@ -165,7 +165,7 @@ export async function downloadIcs(o: { start: string; minutes: number; title: st
   const f = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   const s = new Date(o.start), e = new Date(s.getTime() + o.minutes * 60000);
   const esc = (t: string) => t.replace(/([,;\\])/g, '\\$1').replace(/\n/g, '\\n');
-  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Beauty Date//ES', 'BEGIN:VEVENT', `UID:${f(s)}-${Math.random().toString(36).slice(2)}@beautydate`,
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Glam Date//ES', 'BEGIN:VEVENT', `UID:${f(s)}-${Math.random().toString(36).slice(2)}@glamdate`,
     `DTSTAMP:${f(new Date())}`, `DTSTART:${f(s)}`, `DTEND:${f(e)}`, `SUMMARY:${esc(o.title)}`, `LOCATION:${esc(o.where)}`, `DESCRIPTION:${esc(o.desc)}`,
     'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', 'DESCRIPTION:Cita en la peluquería', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
   if (await shareIcs(ics, 'cita-peluqueria.ics')) return;

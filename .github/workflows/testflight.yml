@@ -1,4 +1,4 @@
-# Beauty Date · consulta TestFlight (compilaciones, grupo «Juanra», testers) y añade al grupo las compilaciones que falten.
+# Glam Date · consulta TestFlight (compilaciones, grupo «Juanra», testers) y añade al grupo las compilaciones que falten.
 # Se lanza a mano o con un commit que lleve [testflight].
 name: Estado de TestFlight
 

@@ -29,7 +29,7 @@ export function PanelLayout() {
     return (
       <div className="app pad col gap16" style={{ paddingTop: 60 }}>
         <h1 className="sf" style={{ fontSize: 32 }}>Panel de la peluquería</h1>
-        <p className="muted">{user ? 'Tu cuenta no tiene acceso al panel de esta peluquería. Si es la tuya y no la ves, escribe a Beauty Date.' : 'Entra con tu móvil para abrir el panel.'}</p>
+        <p className="muted">{user ? 'Tu cuenta no tiene acceso al panel de esta peluquería. Si es la tuya y no la ves, escribe a Glam Date.' : 'Entra con tu móvil para abrir el panel.'}</p>
         <Link to="/" className="btn">Ir a la app</Link>
       </div>
     );
@@ -65,8 +65,8 @@ export function PanelLayout() {
           <NavLink to="/panel/ajustes">Ajustes</NavLink>
         </nav>
         <main className="pmain">
-          {salon.status === 'pending' && <div className="salonbanner" role="status"><b>Tu peluquería está pendiente de aprobación.</b> Ya puedes preparar servicios, horario y productos; las clientas la verán y podrán reservar cuando Beauty Date la apruebe.</div>}
-          {salon.status === 'suspended' && <div className="salonbanner" role="status"><b>Tu peluquería está en pausa.</b> No sale en el buscador y las clientas no pueden reservar. Si es un error, escribe a Beauty Date.</div>}
+          {salon.status === 'pending' && <div className="salonbanner" role="status"><b>Tu peluquería está pendiente de aprobación.</b> Ya puedes preparar servicios, horario y productos; las clientas la verán y podrán reservar cuando Glam Date la apruebe.</div>}
+          {salon.status === 'suspended' && <div className="salonbanner" role="status"><b>Tu peluquería está en pausa.</b> No sale en el buscador y las clientas no pueden reservar. Si es un error, escribe a Glam Date.</div>}
           <Outlet context={{ openNew: (d?: string) => setNewFor(d ?? hoy(salon.timezone)), tick } satisfies PanelCtx} />
         </main>
       </div>
@@ -1195,7 +1195,7 @@ export function Settings() {
       <div className="card col gap8">
         <p className="ey">Datos que ven las clientas</p>
         <label className="small soft" htmlFor="a-nm">Nombre de la peluquería</label><input id="a-nm" className="box" value={f.name} maxLength={60} onChange={(e) => setF({ ...f, name: e.target.value })} />
-        <span className="small soft" id="a-kd">Tipo (sale debajo de «Beauty Date»)</span>
+        <span className="small soft" id="a-kd">Tipo (sale debajo de «Glam Date»)</span>
         <div className="row gap8 wrap" role="group" aria-labelledby="a-kd">{[...new Set([...TIPOS_SALON, f.kind])].map((t) => (
           <button key={t} type="button" className={'chip' + (f.kind === t ? ' on' : '')} aria-pressed={f.kind === t} onClick={() => setF({ ...f, kind: t })}>{t}</button>
         ))}</div>
@@ -1232,14 +1232,14 @@ function ShareSalon() {
   const url = salonLink(salon!.slug);
   useEffect(() => { QRCode.toDataURL(url, { margin: 1, width: 600, errorCorrectionLevel: 'M' }).then(setQr).catch(() => setQr(null)); }, [url]);
   async function share() {
-    const r = await shareLink(salon!.name, `Reserva tu cita en ${salon!.name} con Beauty Date:`, url);
+    const r = await shareLink(salon!.name, `Reserva tu cita en ${salon!.name} con Glam Date:`, url);
     if (r === 'copied') toast('Enlace copiado');
   }
   return (
     <div className="card col gap8">
       <p className="ey">Tu enlace y tu QR</p>
       <p className="small muted" style={{ margin: 0 }}>Compártelo por WhatsApp o pon el QR en el mostrador: quien lo abra entra directamente en {salon!.name}. También pueden buscarte en la app por tu nombre, tu pueblo o el código <b>{salon!.slug}</b>.</p>
-      {salon!.status !== 'active' && <p className="small bad" style={{ margin: 0 }}>Funcionará cuando Beauty Date apruebe tu peluquería.</p>}
+      {salon!.status !== 'active' && <p className="small bad" style={{ margin: 0 }}>Funcionará cuando Glam Date apruebe tu peluquería.</p>}
       <p className="linkbox" style={{ margin: 0 }}>{url}</p>
       <div className="row gap8 wrap">
         <button className="btn sm" onClick={share}>Compartir enlace</button>

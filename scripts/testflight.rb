@@ -1,4 +1,4 @@
-# Beauty Date · estado de TestFlight: compilaciones, grupo «Juanra» y testers.
+# Glam Date · estado de TestFlight: compilaciones, grupo «Juanra» y testers.
 # Añade al grupo las compilaciones válidas que no estén. Lo lanza el workflow «Estado de TestFlight».
 require 'spaceship'
 

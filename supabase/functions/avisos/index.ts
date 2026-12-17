@@ -1,4 +1,4 @@
-// Beauty Date · entrega de avisos: push al iPhone (APNs) y, si no se puede, SMS (Twilio)
+// Glam Date · entrega de avisos: push al iPhone (APNs) y, si no se puede, SMS (Twilio)
 // La llama la base de datos (pg_net) con cada fila nueva de public.notifications.
 //   · Aviso a una clienta: push si tiene la app con avisos activados; si no, SMS cuando el aviso lo pide
 //     (sms_status = 'pending': cambio de cita, rechazo y recordatorio).
@@ -7,7 +7,7 @@
 // y lo reclama (delivered_at) antes de entregarlo, así que una llamada repetida o inventada no entrega nada nuevo.
 //
 // Secretos (Edge Functions → Secrets):
-//   TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM (remitente, p. ej. «BeautyDate», o un Messaging Service SID «MG…»)
+//   TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM (remitente, p. ej. «GlamDate», o un Messaging Service SID «MG…»)
 //   APNS_KEY_P8 (contenido del .p8), APNS_KEY_ID, APNS_TEAM_ID  (la misma clave de avisos que QuedApp)
 //   APNS_BUNDLE_ID (opcional, por defecto com.juanradomenech.beautydate)
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -17,7 +17,7 @@ const SERVER_KEY = Deno.env.get('SUPABASE_SECRET_KEY') ?? Deno.env.get('SUPABASE
 const db = createClient(Deno.env.get('SUPABASE_URL')!, SERVER_KEY, { auth: { persistSession: false } });
 const SID = Deno.env.get('TWILIO_ACCOUNT_SID') ?? '';
 const TOKEN = Deno.env.get('TWILIO_AUTH_TOKEN') ?? '';
-const FROM = Deno.env.get('TWILIO_FROM') ?? 'BeautyDate';
+const FROM = Deno.env.get('TWILIO_FROM') ?? 'GlamDate';
 const KEY_ID = Deno.env.get('APNS_KEY_ID') ?? '';
 const TEAM_ID = Deno.env.get('APNS_TEAM_ID') ?? '';
 const TOPIC = Deno.env.get('APNS_BUNDLE_ID') ?? 'com.juanradomenech.beautydate';

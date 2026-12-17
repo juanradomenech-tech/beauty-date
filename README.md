@@ -1,4 +1,4 @@
-# Beauty Date (BD) · reservas para la peluquería H&G
+# Glam Date (BD) · reservas para la peluquería H&G
 
 App para que las clientas reserven en la peluquería: eligen uno o varios servicios (la duración y el precio se suman), un hueco libre y la cita queda confirmada al momento. La peluquera tiene un panel con la agenda y puede cambiar o rechazar citas; la clienta recibe el aviso en la app y, si hace falta, por SMS.
 

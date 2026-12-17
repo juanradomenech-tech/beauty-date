@@ -89,7 +89,7 @@ export function ChooseSalon() {
       )}
       <div className="card col gap8" style={{ marginTop: 8 }}>
         <p className="ey">¿Tienes una peluquería?</p>
-        <p className="small muted" style={{ margin: 0 }}>Dala de alta y tus clientas reservarán contigo desde Beauty Date.</p>
+        <p className="small muted" style={{ margin: 0 }}>Dala de alta y tus clientas reservarán contigo desde Glam Date.</p>
         <Link to="/alta" className="btn2 sm" style={{ alignSelf: 'flex-start' }}>Dar de alta mi peluquería</Link>
       </div>
     </div>
@@ -142,8 +142,8 @@ export function NewSalon() {
   if (done) return (
     <div className="pad col gap16" style={{ paddingTop: 36 }}>
       <p className="ey earth">Alta hecha</p>
-      <h1 className="sf" style={{ fontSize: 38, lineHeight: 1.05 }}>{done.name} ya está en <i>Beauty Date</i></h1>
-      <p style={{ margin: 0 }}>Falta que Beauty Date la apruebe. Te avisaremos en la app.</p>
+      <h1 className="sf" style={{ fontSize: 38, lineHeight: 1.05 }}>{done.name} ya está en <i>Glam Date</i></h1>
+      <p style={{ margin: 0 }}>Falta que Glam Date la apruebe. Te avisaremos en la app.</p>
       <div className="nudebox col gap8">
         <p className="ey earth">Para que no empieces de cero</p>
         <p style={{ margin: 0 }}>Te hemos puesto {plantillaDe(done.kind).length} servicios habituales de {(TIPOS.includes(done.kind) ? done.kind : 'Peluquería').toLowerCase()} con su duración y un precio orientativo, y un horario de martes a sábado.</p>
@@ -188,7 +188,7 @@ export function Platform() {
   const [ask, setAsk] = useState<{ s: PlatformSalon; to: SalonStatus } | null>(null);
   const load = () => api.platformSalons().then(setList).catch((e) => { toast((e as Error).message, true); setList([]); });
   useEffect(() => { if (isPlatformAdmin) load(); }, [isPlatformAdmin]); // eslint-disable-line
-  if (!isPlatformAdmin) return <div className="pad"><p className="muted">Esta parte es solo para la administración de Beauty Date.</p></div>;
+  if (!isPlatformAdmin) return <div className="pad"><p className="muted">Esta parte es solo para la administración de Glam Date.</p></div>;
   if (!list) return <Spinner />;
   async function go() {
     if (!ask) return;
@@ -199,7 +199,7 @@ export function Platform() {
   return (
     <div className="pad col gap16">
       <div className="col gap8">
-        <p className="ey">Administración de Beauty Date</p>
+        <p className="ey">Administración de Glam Date</p>
         <h1 className="sf" style={{ fontSize: 34, lineHeight: 1.05 }}>Peluquerías</h1>
         <p className="muted" style={{ margin: 0 }}>{pend ? `${pend} pendiente${pend > 1 ? 's' : ''} de aprobar.` : 'Ninguna pendiente.'} Una peluquería pendiente o en pausa no sale en el buscador y no admite reservas.</p>
       </div>

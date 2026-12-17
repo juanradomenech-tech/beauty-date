@@ -1,4 +1,4 @@
-# Beauty Date · compila y sube la app de iPhone a TestFlight desde GitHub Actions (workflow «App de iPhone (TestFlight)»).
+# Glam Date · compila y sube la app de iPhone a TestFlight desde GitHub Actions (workflow «App de iPhone (TestFlight)»).
 # Igual que Personal Health, PFP y Personal Memory: firma manual con fastlane match; el certificado de distribución
 # y los perfiles van cifrados en la rama «certificados-ios» del repo personal-finance-pro-codigo (se comparte el
 # certificado: no se crea otro). El identificador com.juanradomenech.beautydate (con avisos push) se registra solo.

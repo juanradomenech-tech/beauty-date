@@ -1,4 +1,6 @@
-# Beauty Date · notas para Claude
+# Glam Date (antes Beauty Date) · notas para Claude
+
+- Nombre: **Glam Date** (17-12-2026; antes Beauty Date). Logo «GLAM DATE», icono «GD». Se quedan con el nombre antiguo, a propósito: el identificador `com.juanradomenech.beautydate`, el SKU, el repo `beauty-date`, la web `…/beauty-date/bd-7k2m9x/`, el esquema de Capacitor «BeautyDate» (cambiarlo perdería las sesiones), las claves de almacenamiento y las páginas `bd-privacidad`/`bd-condiciones`.
 
 - App de reservas para cualquier peluquería (la primera, H&G, de la peluquera de Juanra). Prompt completo y estado en la carpeta del Mac `Apps/BD` y en la ficha del proyecto «juanradomenech.com».
 - Estilo aprobado (14-12-2026): web de belleza tipo Sephora sin copiar su marca. Blanco/negro, nude #F3EAE5, tierra #8C5A4A, Bodoni Moda (títulos, cursiva) + Jost (texto, etiquetas en mayúsculas espaciadas), esquinas rectas, botones negros. No usar el naranja ni la bola 8 de PM/PH.
@@ -11,6 +13,6 @@
 - iPhone: Capacitor (`capacitor.config.ts`, `ios/`), `com.juanradomenech.beautydate`, solo iPhone. `npm run build:app` → `dist-app` → `npx cap sync ios`.
   TestFlight con `.github/workflows/ios.yml` (a mano o commit con [ios]) y `ios/fastlane/Fastfile` (match, rama certificados-ios de personal-finance-pro-codigo, como PH).
   Avisos: `src/lib/native.ts` (push, .ics con la hoja de compartir); la función `avisos` manda push (APNs) y, si no hay iPhone registrado, SMS.
-- App Store Connect: «Mi Beauty Date» (id 6847127063; «Beauty Date» y «BeautyDate» están cogidos; bajo el icono pone «Beauty Date»), subtítulo «Reserva en tu peluquería». 1.0 preparada el 17-12-2026 con la compilación 25 (varias peluquerías), solo España, publicación manual; Juanra valida y envía a revisión. Capturas a 1206×2622. Legales: juanradomenech.com/bd-privacidad y /bd-condiciones, SKU `beautydate-ios`, español de España. Se publica con la cuenta de desarrollador de Juanra. TestFlight: grupo interno «Juanra» (distribución automática) con juanra.domenech@gmail.com y marketing@juanradomenech.com. Primera compilación 1.0 (4) subida el 14-12-2026.
+- App Store Connect: «Glam Date» (id 6847127063; lo cambió Juanra el 17-12-2026; antes «Mi Beauty Date»), subtítulo «Reserva en tu peluquería». Bajo el icono: «Glam Date». 1.0 preparada el 17-12-2026 con la compilación 25 (varias peluquerías), solo España, publicación manual; Juanra valida y envía a revisión. Capturas a 1206×2622. Legales: juanradomenech.com/bd-privacidad y /bd-condiciones, SKU `beautydate-ios`, español de España. Se publica con la cuenta de desarrollador de Juanra. TestFlight: grupo interno «Juanra» (distribución automática) con juanra.domenech@gmail.com y marketing@juanradomenech.com. Primera compilación 1.0 (4) subida el 14-12-2026.
 - Supabase: proyecto `okeaxhmypdevwqpyrrnn` (Frankfurt). Las migraciones se aplican con el conector de Supabase (apply_migration) y además se guardan en `supabase/migrations/`.
   Ojo: Supabase da por defecto permisos a anon/authenticated sobre lo nuevo; cada migración los quita y da solo los necesarios.

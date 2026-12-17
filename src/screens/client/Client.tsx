@@ -636,7 +636,7 @@ export function Account() {
         ))}
         <Link to="/elegir" className="btn2 sm" style={{ alignSelf: 'flex-start', marginTop: 10 }}>Añadir otra peluquería</Link>
       </div>
-      {isPlatformAdmin && <Link to="/plataforma" className="btn2 block">Peluquerías por aprobar (Beauty Date)</Link>}
+      {isPlatformAdmin && <Link to="/plataforma" className="btn2 block">Peluquerías por aprobar (Glam Date)</Link>}
       {!mySalons.some((s) => s.is_admin) && <p className="small muted" style={{ margin: 0 }}>¿Tienes una peluquería? <Link to="/alta">Dala de alta</Link>.</p>}
       <hr className="hr" />
       <a href="https://juanradomenech.com/bd-privacidad" target="_blank" rel="noreferrer">Privacidad</a>

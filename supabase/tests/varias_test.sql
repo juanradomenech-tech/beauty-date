@@ -98,3 +98,5 @@ reset role;
 set role anon;
 select t_err($$select * from search_salons('marta')$$, 'permission denied', 'sin sesión no se puede usar el buscador');
 reset role;
+select t_ok((select count(*) from notifications where kind = 'salon_approved' and title = 'Tu peluquería ya está en Glam Date') = 1, 'los avisos llevan el nombre nuevo, Glam Date');
+select t_ok(position('Beauty Date' in pg_get_functiondef('create_salon(text,text,text,text,text)'::regprocedure)) = 0, 'y los mensajes del alta también');
