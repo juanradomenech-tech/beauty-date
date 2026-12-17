@@ -44,7 +44,7 @@ export function ClientLayout() {
         <Logo onSub={() => setSwitcher(true)} />
         <Link to="/avisos" className="iconbtn" aria-label={unread ? 'Avisos (hay nuevos)' : 'Avisos'}><Icon n="bell" />{unread && <span className="dot" />}</Link>
       </header>
-      <main className="main"><Outlet /></main>
+      <main className="main"><SalonPendiente /><Outlet /></main>
       {switcher && <SalonSwitcher onClose={() => setSwitcher(false)} />}
       {!flow && (
         <nav className="nav" aria-label="Menú">
@@ -459,6 +459,20 @@ export function Slots() {
 }
 
 // ───────── Resumen y confirmar ─────────
+/** Mientras la peluquería no está aprobada no admite reservas de clientas: se avisa desde el principio */
+function SalonPendiente() {
+  const { salon, isAdmin, isPlatformAdmin } = useSession();
+  if (!salon || salon.status === 'active') return null;
+  const pausa = salon.status === 'suspended';
+  return (
+    <div className="salonbanner col gap8" role="status">
+      <p style={{ margin: 0 }}><b>{salon.name} {pausa ? 'está en pausa' : 'está pendiente de aprobación'}</b>: todavía no admite reservas.
+        {isAdmin && !isPlatformAdmin && !pausa ? ' Te avisaremos en cuanto Glam Date la apruebe; mientras, puedes preparar tus servicios y tu horario en el panel.' : ''}</p>
+      {isPlatformAdmin && <Link to="/plataforma" className="btn2 sm" style={{ alignSelf: 'flex-start' }}>{pausa ? 'Reactivarla' : 'Aprobarla'}</Link>}
+    </div>
+  );
+}
+
 export function Summary() {
   const { api, salon, services, products, promotions } = useSession();
   const booking = useBooking();
@@ -570,7 +584,7 @@ export function Summary() {
       </div>
       <div className="foot" style={{ flexDirection: 'row' }}>
         <button className="btn2" onClick={() => nav('/hora')} style={{ width: 110 }}>Atrás</button>
-        <button className="btn grow" disabled={busy} onClick={confirm}>{busy ? 'Reservando…' : booking.rescheduleId ? 'Guardar cambio' : 'Confirmar reserva'}</button>
+        <button className="btn grow" disabled={busy || salon?.status !== 'active'} onClick={confirm}>{busy ? 'Reservando…' : salon?.status !== 'active' ? 'Aún no admite reservas' : booking.rescheduleId ? 'Guardar cambio' : 'Confirmar reserva'}</button>
       </div>
     </>
   );

@@ -8,6 +8,7 @@ const KEY_ = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
 // ───────── peluquería elegida (se recuerda en el dispositivo) ─────────
 const STORE = 'bd-salon';
+const LINK = 'bd-salon-enlace';
 const readStored = () => { try { return localStorage.getItem(STORE); } catch { return null; } };
 const writeStored = (slug: string | null) => { try { if (slug) localStorage.setItem(STORE, slug); else localStorage.removeItem(STORE); } catch { /* sin almacenamiento */ } };
 /** Dirección pública de la web (también desde la app del iPhone, que no tiene una propia) */
@@ -20,7 +21,8 @@ export const salonLink = (slug: string) => `${WEB_URL}#/p/${slug}`;
   const m = location.hash.match(/^#\/p\/([a-z0-9-]{2,40})\/?$/i);
   const q = new URLSearchParams(location.search).get('p');
   const slug = (m?.[1] ?? q ?? '').toLowerCase();
-  if (/^[a-z0-9-]{2,40}$/.test(slug)) writeStored(slug);
+  // Se guarda aparte: si el enlace no lleva a ninguna peluquería disponible, se sigue con la que tenía elegida
+  if (/^[a-z0-9-]{2,40}$/.test(slug)) { try { sessionStorage.setItem(LINK, slug); } catch { /* sin almacenamiento */ } }
   if (m) history.replaceState(null, '', location.pathname + location.search + '#/');
 })();
 
@@ -78,9 +80,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       let list = u ? await api.mySalons() : [];
       // 1) la elegida en este dispositivo (o la del enlace); 2) si no, una de su lista (primero la que administra)
       let s: Salon | null = null;
+      // El enlace con el que entró (si lleva a una peluquería disponible, queda elegida)
+      let link: string | null = null;
+      try { link = sessionStorage.getItem(LINK); } catch { /* nada */ }
+      if (link) {
+        try { s = await api.salon(link); writeStored(link); setMissing(null); } catch (e) {
+          if (!/no encontrada/i.test((e as Error).message)) throw e;
+          setMissing(link);
+        }
+        try { sessionStorage.removeItem(LINK); } catch { /* nada */ }
+      }
       const stored = readStored();
-      if (stored) {
-        try { s = await api.salon(stored); setMissing(null); } catch (e) {
+      if (!s && stored) {
+        try { s = await api.salon(stored); } catch (e) {
           if (!/no encontrada/i.test((e as Error).message)) throw e;
           writeStored(null); setMissing(stored);
         }
