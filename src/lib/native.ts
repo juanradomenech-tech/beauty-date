@@ -38,3 +38,12 @@ export async function shareIcs(ics: string, filename: string): Promise<boolean> 
   try { await Share.share({ title: 'Añadir al calendario', url: f.uri, dialogTitle: 'Añadir al calendario' }); } catch { /* cancelado */ }
   return true;
 }
+
+/** Comparte un enlace (WhatsApp, Mensajes…) con la hoja de compartir; si no se puede, lo copia. Devuelve qué ha hecho. */
+export async function shareLink(title: string, text: string, url: string): Promise<'shared' | 'copied' | 'none'> {
+  try {
+    if (isNative) { const { Share } = await import('@capacitor/share'); await Share.share({ title, text, url, dialogTitle: title }); return 'shared'; }
+    if (navigator.share) { await navigator.share({ title, text, url }); return 'shared'; }
+  } catch { return 'none'; /* cancelado */ }
+  try { await navigator.clipboard.writeText(url); return 'copied'; } catch { return 'none'; }
+}

@@ -25,7 +25,7 @@ beauty-date/
 - **Avisos**: tabla `notifications`. A la clienta: cambio, rechazo y recordatorio (también por SMS). A la peluquería: reserva nueva, cambio, cancelación y cambio aceptado.
 - **Recordatorio**: `queue_reminders()` cada 15 min con pg_cron, 24 h antes.
 - **Borrar cuenta**: `delete_my_account()` borra perfil, fichas, citas y avisos.
-- Preparado para **varias peluquerías** (`salon_id` en todo; la web muestra la de `VITE_SALON_SLUG`).
+- **Varias peluquerías**: cada peluquera da de alta la suya (queda pendiente hasta que Juanra la aprueba en `#/plataforma`); la clienta la busca por nombre, pueblo o código, o entra con su enlace `#/p/<código>` (y su QR, en Ajustes del panel).
 
 ## Desarrollo
 ```bash

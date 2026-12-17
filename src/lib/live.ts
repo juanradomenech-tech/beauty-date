@@ -1,6 +1,6 @@
 // Conexión real con Supabase. Toda la lógica que importa (huecos, solapes, permisos) vive en la base de datos.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { Api, Appointment, CartProduct, Favorite, Client, Closure, Hours, Notice, Product, Profile, Promotion, Quote, Salon, Service } from './types';
+import type { Api, Appointment, CartProduct, Favorite, Client, Closure, Hours, MySalon, Notice, PlatformSalon, Product, Profile, Promotion, Quote, Salon, SalonHit, Service } from './types';
 
 const APPT = 'id,salon_id,client_id,starts_at,ends_at,minutes,price_cents,subtotal_cents,discount_cents,coupon_code,status,changed_by_salon,prev_starts_at,note,reject_reason,created_by,created_at,'
   + 'services:appointment_services(service_id,name,minutes,price_cents,position),products:appointment_products(product_id,name,price_cents,qty,position),'
@@ -50,10 +50,43 @@ export function createLiveApi(url: string, key: string): Api {
     async deleteAccount() { const { error } = await sb.rpc('delete_my_account'); err(error); await sb.auth.signOut(); },
 
     async salon(slug) {
-      const { data, error } = await sb.from('salons').select('*').eq('slug', slug).single();
+      const { data, error } = await sb.from('salons').select('*').eq('slug', slug).maybeSingle();
       err(error);
+      if (!data) throw new Error('Peluquería no encontrada');
       return data as Salon;
     },
+    async mySalons() {
+      if (!(await uid())) return [];
+      const { data, error } = await sb.rpc('my_salons');
+      err(error);
+      return data as MySalon[];
+    },
+    async searchSalons(q) {
+      const { data, error } = await sb.rpc('search_salons', { q });
+      err(error);
+      return data as SalonHit[];
+    },
+    async addSalon(salonId) {
+      const { error } = await sb.from('client_salons').insert({ salon_id: salonId });
+      if (error && error.code !== '23505') err(error); // ya estaba
+    },
+    async removeSalon(salonId) { const { error } = await sb.from('client_salons').delete().eq('salon_id', salonId); err(error); },
+    async createSalon(s) {
+      const { data, error } = await sb.rpc('create_salon', { p_name: s.name, p_kind: s.kind, p_town: s.town, p_address: s.address || null, p_phone: s.phone });
+      err(error);
+      return data as string;
+    },
+    async isPlatformAdmin() {
+      if (!(await uid())) return false;
+      const { data } = await sb.rpc('is_platform_admin');
+      return data === true;
+    },
+    async platformSalons() {
+      const { data, error } = await sb.rpc('platform_salons');
+      err(error);
+      return data as PlatformSalon[];
+    },
+    async platformSetStatus(salonId, status) { const { error } = await sb.rpc('platform_set_salon_status', { p_id: salonId, p_status: status }); err(error); },
     async services(salonId) {
       const { data, error } = await sb.from('services').select('*').eq('salon_id', salonId).order('position');
       err(error);
@@ -210,7 +243,7 @@ export function createLiveApi(url: string, key: string): Api {
     },
     async deleteClosure(id) { const { error } = await sb.from('closures').delete().eq('id', id); err(error); },
     async saveSalon(id, patch) {
-      const allowed = ['name', 'phone', 'address', 'slot_minutes', 'buffer_minutes', 'min_notice_minutes', 'max_days', 'cancel_hours',
+      const allowed = ['name', 'kind', 'town', 'phone', 'address', 'slot_minutes', 'buffer_minutes', 'min_notice_minutes', 'max_days', 'cancel_hours',
         'reminder_hours', 'sms_reminders', 'banner_eyebrow', 'banner_title', 'banner_text'] as const;
       const row = Object.fromEntries(allowed.filter((k) => k in patch).map((k) => [k, patch[k]]));
       const { error } = await sb.from('salons').update(row).eq('id', id);

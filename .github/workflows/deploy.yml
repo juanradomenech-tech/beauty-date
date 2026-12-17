@@ -43,7 +43,6 @@ jobs:
           BASE_PATH: ./   # rutas relativas: funciona en github.io/beauty-date/<ruta>/ y en un dominio propio
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-          VITE_SALON_SLUG: hg
       - name: Montar el sitio
         env:
           BD_PATH: ${{ secrets.BD_PATH }}

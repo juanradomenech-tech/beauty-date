@@ -4,6 +4,7 @@ import { diaCorto, diaHora, diaLargo, duracion, ESTADO, euros, hora, hoy, parts,
 import { useBooking, useSession } from '../../lib/session';
 import type { Appointment, Notice, Product, Promotion, Quote, Service } from '../../lib/types';
 import { conPrecio, cotizar, etiquetaDescuento, fechasPromo, noCaducada, normalizaCodigo, resumenPromo } from '../../lib/precios';
+import { SalonSwitcher } from './Salones';
 import { CatIcon, DemoBar, downloadIcs, FavButton, Icon, Logo, Sheet, SlotPicker, Spinner, Stepper, tileColor, useToast } from '../../components/ui';
 
 /** «Corte mujer, Matiz + Champú ×2» */
@@ -32,6 +33,7 @@ export function ClientLayout() {
   const loc = useLocation();
   const { notices } = useMine();
   const { isAdmin } = useSession();
+  const [switcher, setSwitcher] = useState(false);
   const unread = notices.some((n) => !n.read_at);
   const flow = ['/servicios', '/hora', '/resumen'].includes(loc.pathname);
   return (
@@ -39,10 +41,11 @@ export function ClientLayout() {
       <DemoBar />
       <header className="top">
         <span style={{ width: 44 }} />
-        <Logo />
+        <Logo onSub={() => setSwitcher(true)} />
         <Link to="/avisos" className="iconbtn" aria-label={unread ? 'Avisos (hay nuevos)' : 'Avisos'}><Icon n="bell" />{unread && <span className="dot" />}</Link>
       </header>
       <main className="main"><Outlet /></main>
+      {switcher && <SalonSwitcher onClose={() => setSwitcher(false)} />}
       {!flow && (
         <nav className="nav" aria-label="Menú">
           <NavLink to="/" end><Icon n="home" />Inicio</NavLink>
@@ -213,7 +216,7 @@ function PromoCard({ p }: { p: Promotion }) {
 
 // ───────── Inicio ─────────
 export function Home() {
-  const { salon, services, products, promotions, favorites, user } = useSession();
+  const { salon, services, products, promotions, favorites, user, isAdmin } = useSession();
   const booking = useBooking();
   const nav = useNavigate();
   const { upcoming, notices, load, appts } = useMine();
@@ -278,6 +281,12 @@ export function Home() {
       ) : (
       <>
       <h2 className="sf pad" style={{ fontSize: 24, paddingTop: 8, paddingBottom: 12 }}>{(appts ?? []).length ? 'Lo que más reservas' : 'Nuestros servicios'}</h2>
+      {!top.length && (
+        <div className="pad" style={{ paddingTop: 0 }}>
+          <p className="muted" style={{ margin: 0 }}>{isAdmin ? 'Aún no has puesto servicios.' : 'Esta peluquería aún no tiene servicios para reservar.'}</p>
+          {isAdmin && <Link to="/panel/servicios" className="btn2 sm" style={{ marginTop: 12 }}>Añadir mis servicios</Link>}
+        </div>
+      )}
       <div className="carousel">
         {top.map((s) => (
           <div key={s.id} style={{ flex: 'none', width: 150 }}>
@@ -575,6 +584,7 @@ export function Notices() {
         <div key={n.id} className="line" style={{ flexDirection: 'column', gap: 4 }}>
           <div className="row between"><p className={'ey' + (n.kind === 'rejected' ? ' bad' : ' earth')}>{n.title}</p>{!n.read_at && <span className="tag change_pending">Nuevo</span>}</div>
           <p style={{ margin: 0, fontSize: 15 }}>{n.body}</p>
+          {n.kind === 'salon_new' && <Link to="/plataforma" className="btn2 sm" style={{ alignSelf: 'flex-start', marginTop: 4 }}>Ver peluquerías por aprobar</Link>}
           <p className="soft" style={{ margin: 0, fontSize: 12 }}>{diaHora(n.created_at, salon?.timezone)}</p>
         </div>
       ))}
@@ -584,8 +594,9 @@ export function Notices() {
 
 // ───────── Cuenta ─────────
 export function Account() {
-  const { api, user, salon, isAdmin, reload } = useSession();
+  const { api, user, salon, isAdmin, reload, mySalons, isPlatformAdmin } = useSession();
   const toast = useToast();
+  const [quitar, setQuitar] = useState<{ id: string; name: string } | null>(null);
   const [name, setName] = useState(user?.name ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
   const [del, setDel] = useState(false);
@@ -607,16 +618,38 @@ export function Account() {
       <div><p className="ey sm soft">Móvil</p><p style={{ margin: '6px 0 0', fontSize: 17 }}>{telefonoBonito(user?.phone ?? null)}</p></div>
       {salon && (
         <div className="card col gap4">
-          <p className="ey">{salon.name}</p>
+          <p className="ey sm soft">Tu peluquería ahora</p>
+          <p className="sf" style={{ fontSize: 22, margin: 0 }}>{salon.name}</p>
+          <p className="ey sm earth">{[salon.kind, salon.town].filter(Boolean).join(' · ')}</p>
           {salon.address && <p style={{ margin: 0 }}>{salon.address}</p>}
           {salon.phone && <a href={`tel:${salon.phone.replace(/\s/g, '')}`}>{salon.phone}</a>}
         </div>
       )}
+      <div className="col">
+        <p className="ey sm soft" style={{ marginBottom: 4 }}>Mis peluquerías</p>
+        {mySalons.map((s) => (
+          <div key={s.id} className="line" style={{ alignItems: 'center' }}>
+            <span className="grow">{s.name}<span className="soft small" style={{ display: 'block' }}>{[s.kind, s.town].filter(Boolean).join(' · ')}{s.is_admin ? ' · tuya' : ''}</span></span>
+            {s.id === salon?.id ? <span className="tag confirmed">Elegida</span> : <Link to="/elegir" className="btn3">Cambiar</Link>}
+            {!s.is_admin && s.id !== salon?.id && <button className="btn3" onClick={() => setQuitar({ id: s.id, name: s.name })}>Quitar</button>}
+          </div>
+        ))}
+        <Link to="/elegir" className="btn2 sm" style={{ alignSelf: 'flex-start', marginTop: 10 }}>Añadir otra peluquería</Link>
+      </div>
+      {isPlatformAdmin && <Link to="/plataforma" className="btn2 block">Peluquerías por aprobar (Beauty Date)</Link>}
+      {!mySalons.some((s) => s.is_admin) && <p className="small muted" style={{ margin: 0 }}>¿Tienes una peluquería? <Link to="/alta">Dala de alta</Link>.</p>}
       <hr className="hr" />
-      <a href="https://juanradomenech.com/bd-privacidad.html" target="_blank" rel="noreferrer">Privacidad</a>
-      <a href="https://juanradomenech.com/bd-condiciones.html" target="_blank" rel="noreferrer">Condiciones de uso</a>
+      <a href="https://juanradomenech.com/bd-privacidad" target="_blank" rel="noreferrer">Privacidad</a>
+      <a href="https://juanradomenech.com/bd-condiciones" target="_blank" rel="noreferrer">Condiciones de uso</a>
       <button className="btn3" style={{ alignSelf: 'flex-start', paddingLeft: 0 }} onClick={() => api.signOut()}>Cerrar sesión</button>
       <button className="btn3 bad" style={{ alignSelf: 'flex-start', paddingLeft: 0, color: 'var(--bad)' }} onClick={() => setDel(true)}>Borrar mi cuenta</button>
+      {quitar && (
+        <Sheet title={`¿Quitar ${quitar.name}?`} onClose={() => setQuitar(null)}>
+          <p style={{ margin: 0 }}>Deja de salir en tu lista. Tus citas con ella no se borran, y puedes volver a añadirla cuando quieras.</p>
+          <button className="btn block" onClick={async () => { try { await api.removeSalon(quitar.id); await reload(); setQuitar(null); toast('Quitada de tu lista'); } catch (e) { toast((e as Error).message, true); } }}>Sí, quitar</button>
+          <button className="btn2 block" onClick={() => setQuitar(null)}>No</button>
+        </Sheet>
+      )}
       {del && (
         <Sheet title="¿Borrar tu cuenta?" onClose={() => setDel(false)}>
           <p style={{ margin: 0 }}>Se borrarán tu perfil, tus citas y tus avisos. No se puede deshacer.</p>

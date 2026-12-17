@@ -83,7 +83,10 @@ label.ey { display: block; }
 .logo { display: flex; flex-direction: column; align-items: center; gap: 2px; text-decoration: none; }
 .logo .w { margin: 0; font: 500 20px var(--sans); letter-spacing: 0.32em; line-height: 1; padding-left: 0.32em; }
 .logo .w span { font-weight: 300; }
-.logo .s { font-size: 9px; letter-spacing: 0.3em; color: var(--earth); }
+.logo .s { font-size: 9px; letter-spacing: 0.3em; color: var(--earth); margin: 0; }
+.logo-w { text-decoration: none; color: inherit; }
+.logo-sub { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 6px 4px; margin: -4px 0 -6px; cursor: pointer; font-family: var(--sans); text-transform: uppercase; max-width: min(70vw, 360px); color: var(--earth); }
+.logo-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .iconbtn { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: none; cursor: pointer; position: relative; }
 .dot { position: absolute; top: 9px; right: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--earth); }
 .main { flex: 1; display: flex; flex-direction: column; }
@@ -255,3 +258,10 @@ label.ey { display: block; }
 .fav { position: absolute; right: 6px; bottom: 6px; z-index: 1; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: rgba(255,255,255,.88); color: var(--ink); cursor: pointer; }
 .fav.on { color: var(--earth); }
 .fav.on svg path { fill: currentColor; }
+
+/* Peluquerías (elegir, alta, administración) */
+.salonrow { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; border-bottom: 1px solid var(--line); background: none; padding: 16px 2px; cursor: pointer; font: inherit; color: inherit; text-align: left; }
+.salonrow[aria-current] { background: var(--nude); padding-left: 12px; padding-right: 12px; }
+.salonbanner { background: var(--nude); padding: 12px 16px; font-size: 14px; }
+.qr { width: 180px; height: 180px; image-rendering: pixelated; border: 1px solid var(--line); background: #fff; }
+.linkbox { font: 400 14px var(--sans); word-break: break-all; background: #faf7f5; padding: 10px 12px; border: 1px solid var(--line); }

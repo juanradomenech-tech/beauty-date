@@ -8,6 +8,7 @@ import { BookingProvider, SessionProvider, useSession } from './lib/session';
 import { Spinner, ToastProvider } from './components/ui';
 import { Login, Welcome } from './screens/client/Auth';
 import { Account, ClientLayout, Done, Home, MyAppointments, Notices, Services, Slots, Summary } from './screens/client/Client';
+import { ChooseSalon, NewSalon, PlainLayout, Platform } from './screens/client/Salones';
 import { Agenda, Clients, PanelLayout, ProductsAdmin, PromotionsAdmin, SalonNotices, Schedule, ServicesAdmin, Settings, Stats } from './screens/admin/Panel';
 
 function Gate() {
@@ -17,17 +18,32 @@ function Gate() {
   useEffect(() => { initNative((p) => nav(p)); }, []); // eslint-disable-line
   useEffect(() => { if (user?.name) registerPush((t) => api.savePushToken(t)); }, [user?.id, user?.name]); // eslint-disable-line
   if (loading) return <Spinner />;
-  if (error || !salon) return (
+  if (error) return (
     <div className="app pad col gap16" style={{ paddingTop: 80 }}>
       <h1 className="sf" style={{ fontSize: 30 }}>No hemos podido cargar la app</h1>
-      <p className="muted">{error ?? 'Peluquería no encontrada'}</p>
+      <p className="muted">{error}</p>
       <button className="btn" onClick={() => location.reload()}>Reintentar</button>
     </div>
   );
   if (!user) return <Login />;
   if (!user.name) return <Welcome />;
+  // Elegir peluquería, darla de alta y aprobarlas: también sin peluquería elegida
+  const plain = (
+    <Route element={<PlainLayout />}>
+      <Route path="/elegir" element={<ChooseSalon />} />
+      <Route path="/alta" element={<NewSalon />} />
+      <Route path="/plataforma" element={<Platform />} />
+    </Route>
+  );
+  if (!salon) return (
+    <Routes location={loc}>
+      {plain}
+      <Route element={<PlainLayout />}><Route path="*" element={<ChooseSalon />} /></Route>
+    </Routes>
+  );
   return (
     <Routes location={loc}>
+      {plain}
       <Route path="/panel" element={<PanelLayout />}>
         <Route index element={<Agenda />} />
         <Route path="avisos" element={<SalonNotices />} />

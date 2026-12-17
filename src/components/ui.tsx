@@ -4,13 +4,17 @@ import { diaNum, diaSemanaCorto, hora, hoy, mesDe, parts, sumaDias, TZ } from '.
 import { useSession } from '../lib/session';
 import { shareIcs } from '../lib/native';
 
-export function Logo({ to = '/', sub }: { to?: string; sub?: string }) {
+/** «BEAUTY DATE» y debajo la peluquería elegida (si se pasa onSub, tocarla abre el cambio de peluquería) */
+export function Logo({ to = '/', sub, onSub }: { to?: string; sub?: string; onSub?: () => void }) {
   const { salon } = useSession();
+  const text = sub ?? (salon ? `${salon.name} · ${salon.kind}` : 'Reserva en tu peluquería');
   return (
-    <Link to={to} className="logo" aria-label="Beauty Date, inicio">
-      <p className="w">BEAUTY<span>DATE</span></p>
-      <p className="ey s">{sub ?? `${salon?.name ?? 'H&G'} · Peluquería`}</p>
-    </Link>
+    <div className="logo">
+      <Link to={to} className="logo-w" aria-label="Beauty Date, inicio"><p className="w">BEAUTY<span>DATE</span></p></Link>
+      {onSub
+        ? <button type="button" className="ey s logo-sub" onClick={onSub} aria-label={`${text}. Cambiar de peluquería`}><span className="logo-t">{text}</span><span aria-hidden>▾</span></button>
+        : <p className="ey s">{text}</p>}
+    </div>
   );
 }
 

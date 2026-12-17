@@ -31,7 +31,7 @@ export function Login() {
       {!e164 ? (
         <>
           <div className="hero" style={{ padding: '48px 24px 40px', gap: 14 }}>
-            <p className="ey earth">Bienvenida a {salon?.name ?? 'H&G'}</p>
+            <p className="ey earth">{salon ? `Bienvenida a ${salon.name}` : 'Bienvenida a Beauty Date'}</p>
             <h1 className="sf" style={{ fontSize: 44, lineHeight: 1.02 }}>Tu momento de belleza, <i>reservado</i>.</h1>
           </div>
           <form className="pad col gap16" style={{ paddingTop: 28 }} onSubmit={(e) => { e.preventDefault(); send(); }}>

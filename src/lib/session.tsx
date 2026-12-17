@@ -1,11 +1,28 @@
 import { createContext, useRef, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createDemoApi } from './demo';
 import { createLiveApi } from './live';
-import type { Api, CartProduct, Favorite, Product, Profile, Promotion, Salon, Service } from './types';
+import type { Api, CartProduct, Favorite, MySalon, Product, Profile, Promotion, Salon, Service } from './types';
 
 const URL_ = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const KEY_ = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
-export const SALON_SLUG = (import.meta.env.VITE_SALON_SLUG as string | undefined) || 'hg';
+
+// ───────── peluquería elegida (se recuerda en el dispositivo) ─────────
+const STORE = 'bd-salon';
+const readStored = () => { try { return localStorage.getItem(STORE); } catch { return null; } };
+const writeStored = (slug: string | null) => { try { if (slug) localStorage.setItem(STORE, slug); else localStorage.removeItem(STORE); } catch { /* sin almacenamiento */ } };
+/** Dirección pública de la web (también desde la app del iPhone, que no tiene una propia) */
+export const WEB_URL = 'https://juanradomenech-tech.github.io/beauty-date/bd-7k2m9x/';
+/** Enlace de una peluquería: lo comparte la peluquera (y es lo que lleva su QR) */
+export const salonLink = (slug: string) => `${WEB_URL}#/p/${slug}`;
+// Si se entra con el enlace de una peluquería (#/p/código o ?p=código), queda elegida
+(function takeLink() {
+  if (typeof location === 'undefined') return;
+  const m = location.hash.match(/^#\/p\/([a-z0-9-]{2,40})\/?$/i);
+  const q = new URLSearchParams(location.search).get('p');
+  const slug = (m?.[1] ?? q ?? '').toLowerCase();
+  if (/^[a-z0-9-]{2,40}$/.test(slug)) writeStored(slug);
+  if (m) history.replaceState(null, '', location.pathname + location.search + '#/');
+})();
 
 // Sin claves, o con ?demo en la dirección: modo demostración
 const wantsDemo = typeof location !== 'undefined' && /[?&]demo\b/.test(location.search + location.hash);
@@ -15,6 +32,13 @@ type Ctx = {
   api: Api;
   user: Profile | null;
   salon: Salon | null;
+  /** Peluquerías de la clienta (y las que administra) */
+  mySalons: MySalon[];
+  /** Cambia de peluquería (la añade a su lista si no estaba) */
+  chooseSalon: (slug: string) => Promise<void>;
+  /** El enlace con el que entró no lleva a ninguna peluquería disponible */
+  missing: string | null;
+  isPlatformAdmin: boolean;
   services: Service[];
   products: Product[];
   promotions: Promotion[];
@@ -34,6 +58,9 @@ export const useSession = () => useContext(SessionCtx);
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<Profile | null>(null);
   const [salon, setSalon] = useState<Salon | null>(null);
+  const [mySalons, setMySalons] = useState<MySalon[]>([]);
+  const [missing, setMissing] = useState<string | null>(null);
+  const [isPlatformAdmin, setPlatform] = useState(false);
   const [services, setServices] = useState<Service[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [promotions, setPromotions] = useState<Promotion[]>([]);
@@ -47,12 +74,31 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(async () => {
     const v0 = favVersion.current;
     try {
-      const s = await api.salon(SALON_SLUG);
-      const [u, svc] = await Promise.all([api.currentUser(), api.services(s.id)]);
-      setSalon(s); setUser(u); setServices(svc);
-      setIsAdmin(u ? await api.isAdmin(s.id) : false);
+      const u = await api.currentUser();
+      let list = u ? await api.mySalons() : [];
+      // 1) la elegida en este dispositivo (o la del enlace); 2) si no, una de su lista (primero la que administra)
+      let s: Salon | null = null;
+      const stored = readStored();
+      if (stored) {
+        try { s = await api.salon(stored); setMissing(null); } catch (e) {
+          if (!/no encontrada/i.test((e as Error).message)) throw e;
+          writeStored(null); setMissing(stored);
+        }
+      }
+      if (!s && u && list.length) {
+        const pick = list.find((x) => x.is_admin) ?? list[0];
+        s = await api.salon(pick.slug); writeStored(pick.slug);
+      }
+      // Entró con el enlace de una peluquería nueva para ella: se añade a su lista
+      if (s && u && s.status === 'active' && !list.some((x) => x.id === s!.id)) { await api.addSalon(s.id); list = await api.mySalons(); }
+      setUser(u); setMySalons(list); setSalon(s);
+      setPlatform(u ? await api.isPlatformAdmin() : false);
+      if (s) {
+        setServices(await api.services(s.id));
+        setIsAdmin(u ? await api.isAdmin(s.id) : false);
+      } else { setServices([]); setIsAdmin(false); }
       // Productos y promociones solo con sesión (sin sesión no se ven)
-      if (u) { const [pr, pm, fv] = await Promise.all([api.products(s.id), api.promotions(s.id), api.favorites(s.id)]); setProducts(pr); setPromotions(pm); if (favVersion.current === v0) setFavorites(fv); }
+      if (u && s) { const [pr, pm, fv] = await Promise.all([api.products(s.id), api.promotions(s.id), api.favorites(s.id)]); setProducts(pr); setPromotions(pm); if (favVersion.current === v0) setFavorites(fv); }
       else { setProducts([]); setPromotions([]); setFavorites([]); }
       setError(null);
     } catch (e) {
@@ -61,6 +107,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     }
   }, []);
+  const chooseSalon = useCallback(async (slug: string) => { writeStored(slug); setMissing(null); await reload(); }, [reload]);
   const reloadServices = useCallback(async () => { if (salon) setServices(await api.services(salon.id)); }, [salon]);
   const reloadCatalog = useCallback(async () => {
     if (!salon) return;
@@ -81,8 +128,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setFavorites(on ? [{ service_id: kind === 's' ? id : null, product_id: kind === 'p' ? id : null }, ...favorites] : favorites.filter((f) => !same(f)));
     try { await api.setFavorite(salon.id, kind, id, on); } catch (e) { setFavorites(before); throw e; }
   }, [salon, favorites, isFav]);
-  const value = useMemo(() => ({ api, user, salon, services, products, promotions, favorites, isFav, toggleFav, isAdmin, loading, error, reload, reloadServices, reloadCatalog }),
-    [user, salon, services, products, promotions, favorites, isFav, toggleFav, isAdmin, loading, error, reload, reloadServices, reloadCatalog]);
+  const value = useMemo(() => ({ api, user, salon, mySalons, chooseSalon, missing, isPlatformAdmin, services, products, promotions, favorites, isFav, toggleFav, isAdmin, loading, error, reload, reloadServices, reloadCatalog }),
+    [user, salon, mySalons, chooseSalon, missing, isPlatformAdmin, services, products, promotions, favorites, isFav, toggleFav, isAdmin, loading, error, reload, reloadServices, reloadCatalog]);
   return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>;
 }
 
@@ -115,6 +162,9 @@ export function BookingProvider({ children }: { children: ReactNode }) {
   const [rescheduleId, setRescheduleId] = useState<string | null>(null);
   const [products, setProducts] = useState<CartProduct[]>([]);
   const [code, setCode] = useState<string | null>(null);
+  // La reserva en curso es de una peluquería: al cambiar de peluquería empieza de cero
+  const salonId = useContext(SessionCtx)?.salon?.id ?? null;
+  useEffect(() => { setSelected([]); setStart(null); setNote(''); setRescheduleId(null); setProducts([]); setCode(null); }, [salonId]);
   const value = useMemo<Booking>(() => ({
     selected, start, note, rescheduleId, products, code, setCode,
     setQty: (id, qty) => setProducts((ps) => {

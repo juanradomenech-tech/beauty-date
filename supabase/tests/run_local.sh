@@ -26,8 +26,11 @@ $P -f "$DIR/seed/hg.sql"
 # Como en el servidor: el destacado de Ajustes ya existía cuando llegó la migración 11
 $P -f "$DIR/migrations/20261215000011_destacados.sql"
 $P -f "$DIR/migrations/20261215000012_favoritos.sql"
+$P -f "$DIR/migrations/20261217000013_varias_peluquerias.sql"
+$P -f "$DIR/migrations/20261217000014_varias_peluquerias_ajustes.sql"
 $P -f "$DIR/tests/reglas_test.sql"
 $P -f "$DIR/tests/promociones_test.sql"
+$P -f "$DIR/tests/varias_test.sql"
 # Dos clientas reservan el mismo hueco a la vez: solo una lo consigue
 bash "$DIR/tests/a_la_vez.sh" "$P"
 echo "Todo correcto."

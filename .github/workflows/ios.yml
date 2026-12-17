@@ -58,7 +58,6 @@ jobs:
           BASE_PATH: ./
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-          VITE_SALON_SLUG: hg
         run: npx tsc --noEmit && npm run build:app
 
       - name: Copiar la web al proyecto de iOS

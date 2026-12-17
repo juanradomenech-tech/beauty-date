@@ -1,7 +1,13 @@
+/** pending = recién dada de alta (solo la ve su peluquera); active = aprobada; suspended = en pausa */
+export type SalonStatus = 'pending' | 'active' | 'suspended';
 export type Salon = {
   id: string;
   slug: string;
   name: string;
+  /** Peluquería, Barbería, Centro de estética… (sale bajo el logo) */
+  kind: string;
+  town: string | null;
+  status: SalonStatus;
   phone: string | null;
   address: string | null;
   timezone: string;
@@ -138,6 +144,16 @@ export type Notice = {
   created_at: string;
 };
 
+/** Peluquería de la lista de la clienta (o de la peluquera) */
+export type MySalon = Pick<Salon, 'id' | 'slug' | 'name' | 'kind' | 'town' | 'address' | 'phone' | 'status'> & { is_admin: boolean };
+/** Resultado del buscador */
+export type SalonHit = Pick<Salon, 'id' | 'slug' | 'name' | 'kind' | 'town' | 'address'>;
+export type NewSalon = { name: string; kind: string; town: string; address: string; phone: string };
+/** Lo que ve Juanra de cada peluquería */
+export type PlatformSalon = Pick<Salon, 'id' | 'slug' | 'name' | 'kind' | 'town' | 'address' | 'phone' | 'status'> & {
+  created_at: string; owner_name: string | null; owner_phone: string | null; clients: number; appointments: number;
+};
+
 export type Profile = { id: string; name: string; email: string | null; phone: string | null };
 
 export type NewClient = { clientId: string | null; name?: string; phone?: string };
@@ -153,8 +169,18 @@ export interface Api {
   saveProfile(p: { name: string; email: string | null }): Promise<void>;
   deleteAccount(): Promise<void>;
   savePushToken(token: string): Promise<void>;
-  // peluquería
+  // peluquerías (elegir, buscar, dar de alta)
   salon(slug: string): Promise<Salon>;
+  mySalons(): Promise<MySalon[]>;
+  searchSalons(q: string): Promise<SalonHit[]>;
+  addSalon(salonId: string): Promise<void>;
+  removeSalon(salonId: string): Promise<void>;
+  /** Da de alta una peluquería (queda pendiente de aprobar) y devuelve su código */
+  createSalon(s: NewSalon): Promise<string>;
+  isPlatformAdmin(): Promise<boolean>;
+  platformSalons(): Promise<PlatformSalon[]>;
+  platformSetStatus(salonId: string, status: SalonStatus): Promise<void>;
+  // peluquería
   services(salonId: string, all?: boolean): Promise<Service[]>;
   hours(salonId: string): Promise<Hours[]>;
   isAdmin(salonId: string): Promise<boolean>;
