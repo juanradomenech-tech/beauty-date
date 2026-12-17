@@ -5,7 +5,7 @@ import { diaHora as diaHoraCap, hoy, instante, isoDow, sumaDias, telefonoE164 } 
 import { freeSlots, overlaps, type Busy } from './slots';
 import { cotizar, normalizaCodigo } from './precios';
 import { plantillaDe } from './plantillas';
-import type { Api, Appointment, CartProduct, Favorite, Client, Closure, Hours, MySalon, Notice, PlatformSalon, Product, Profile, Promotion, Quote, Salon, SalonStatus, Service, Status } from './types';
+import type { Api, Appointment, Billing, CartProduct, Favorite, Client, Closure, Hours, MySalon, Notice, PlatformSalon, Product, Profile, Promotion, Quote, Salon, SalonStatus, Service, Status } from './types';
 
 type DemoAppt = Appointment & { coupon_id?: string | null };
 type DemoSalon = Salon & { created_at: string; created_by: string | null; owner_name: string | null; owner_phone: string | null };
@@ -27,6 +27,8 @@ type Store = {
   appointments: DemoAppt[];
   notices: (Notice & { user_id: string | null; salon_id: string })[];
   seq: number;
+  /** Suscripción (pagada hasta) por peluquería; el periodo gratis son 3 meses desde el alta */
+  paid?: Record<string, { until: string; renews: boolean }>;
 };
 
 const KEY = 'beauty-date-demo-v4';
@@ -308,6 +310,7 @@ export function createDemoApi(): Api {
         id: s.id, slug: s.slug, name: s.name, kind: s.kind, town: s.town, address: s.address, phone: s.phone, status: s.status,
         created_at: s.created_at, owner_name: s.owner_name, owner_phone: s.owner_phone,
         clients: st.clients.filter((c) => c.salon_id === s.id).length, appointments: st.appointments.filter((a) => a.salon_id === s.id).length,
+        free_until: ((f) => (f.setMonth(f.getMonth() + 3), f.toISOString()))(new Date(s.created_at)), paid_until: st.paid?.[s.id]?.until ?? null,
       })).sort((a, b) => rank(st.salons.find((x) => x.id === a.id)!) - rank(st.salons.find((x) => x.id === b.id)!) || b.created_at.localeCompare(a.created_at)));
     },
     async platformSetStatus(sid, status: SalonStatus) {
@@ -320,6 +323,22 @@ export function createDemoApi(): Api {
       save();
     },
 
+    async billing(sid) {
+      if (!isAdminOf(sid) && !st.user) fail('Sin permiso');
+      const s = sal(sid);
+      const f = new Date(s.created_at); f.setMonth(f.getMonth() + 3); const free = f.toISOString();
+      const p = st.paid?.[sid];
+      const now = new Date().toISOString();
+      return wait<Billing>({ state: p && p.until > now ? 'paid' : free > now ? 'free' : 'expired', free_until: free, paid_until: p?.until ?? null,
+        auto_renew: p ? p.renews : null, environment: p ? 'Sandbox' : null, enforced: false });
+    },
+    async activateSubscription(sid) {
+      // En la demostración no hay Apple: se da por pagado un mes
+      await wait(0);
+      if (!isAdminOf(sid)) fail('Solo la peluquera puede activar la suscripción de su peluquería');
+      st.paid = { ...(st.paid ?? {}), [sid]: { until: new Date(Date.now() + 30 * 864e5).toISOString(), renews: true } };
+      save();
+    },
     async services(sid) { return wait(st.services.filter((s) => s.salon_id === sid).sort((a, b) => a.position - b.position)); },
     async hours(sid) { return wait(hoursOf(sid).sort((a, b) => a.weekday - b.weekday || a.opens.localeCompare(b.opens))); },
     async isAdmin(sid) { return wait(isAdminOf(sid)); },

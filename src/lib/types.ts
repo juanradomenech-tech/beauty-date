@@ -152,6 +152,13 @@ export type NewSalon = { name: string; kind: string; town: string; address: stri
 /** Lo que ve Juanra de cada peluquería */
 export type PlatformSalon = Pick<Salon, 'id' | 'slug' | 'name' | 'kind' | 'town' | 'address' | 'phone' | 'status'> & {
   created_at: string; owner_name: string | null; owner_phone: string | null; clients: number; appointments: number;
+  free_until?: string | null; paid_until?: string | null;
+};
+
+/** Suscripción de la peluquería (pago de Apple): free = en sus 3 meses gratis, paid = pagada, expired = sin pagar */
+export type Billing = {
+  state: 'free' | 'paid' | 'expired'; free_until: string; paid_until: string | null; auto_renew: boolean | null;
+  environment: string | null; /** El cobro está encendido (si no, nadie se queda sin reservas) */ enforced: boolean;
 };
 
 export type Profile = { id: string; name: string; email: string | null; phone: string | null };
@@ -180,6 +187,10 @@ export interface Api {
   isPlatformAdmin(): Promise<boolean>;
   platformSalons(): Promise<PlatformSalon[]>;
   platformSetStatus(salonId: string, status: SalonStatus): Promise<void>;
+  // suscripción de la peluquería
+  billing(salonId: string): Promise<Billing>;
+  /** Manda al servidor la compra firmada por Apple (al suscribirse o al restaurar) */
+  activateSubscription(salonId: string, jws: string): Promise<void>;
   // peluquería
   services(salonId: string, all?: boolean): Promise<Service[]>;
   hours(salonId: string): Promise<Hours[]>;

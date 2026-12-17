@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import { diaHora, duracion, duracionCorta, ESTADO, euros, fechaLarga, hora, hoy, instante, isoDow, parts, sumaDias, telefonoBonito, telefonoE164 } from '../../lib/format';
 import { salonLink, useSession } from '../../lib/session';
-import { shareLink } from '../../lib/native';
+import { isNative, shareLink } from '../../lib/native';
+import { comprar, EULA, gestionar, precio, puedeComprar, restaurar } from '../../lib/compras';
 import { TIPOS as TIPOS_SALON } from '../client/Salones';
 import QRCode from 'qrcode';
-import type { Appointment, CartProduct, Client, Closure, Hours, Notice, Product, PromoItem, PromoKind, Promotion, Service } from '../../lib/types';
+import type { Appointment, Billing, CartProduct, Client, Closure, Hours, Notice, Product, PromoItem, PromoKind, Promotion, Service } from '../../lib/types';
 import { cotizar, conPrecio, fechasPromo, normalizaCodigo, resumenPromo } from '../../lib/precios';
 import { CatIcon, DemoBar, Icon, Logo, Sheet, SlotPicker, Spinner, Stepper, tileColor, useToast } from '../../components/ui';
 import { reducirFoto } from '../../lib/foto';
@@ -24,6 +25,10 @@ export function PanelLayout() {
   const loc = useLocation();
   const loadN = useCallback(() => { if (salon) api.salonNotices(salon.id).then(setNotices).catch(() => {}); }, [api, salon]);
   useEffect(() => { loadN(); if (!salon) return; return api.watch(salon.id, () => { loadN(); setTick((t) => t + 1); }); }, [api, salon, loadN]);
+  // Suscripción: aviso arriba si se acaba el periodo gratis o si ha vencido
+  const [billing, setBilling] = useState<Billing | null>(null);
+  useEffect(() => { if (salon && isAdmin) api.billing(salon.id).then(setBilling).catch(() => setBilling(null)); }, [api, salon, isAdmin, loc.pathname]);
+  const aviso = avisoSuscripcion(billing);
   if (!salon) return <Spinner />;
   if (!isAdmin) {
     return (
@@ -66,6 +71,7 @@ export function PanelLayout() {
         </nav>
         <main className="pmain">
           {salon.status === 'pending' && <div className="salonbanner" role="status"><b>Tu peluquería está pendiente de aprobación.</b> Ya puedes preparar servicios, horario y productos; las clientas la verán y podrán reservar cuando Glam Date la apruebe.</div>}
+          {aviso && salon.status === 'active' && <div className={'salonbanner' + (aviso.fuerte ? ' fuerte' : '')} role="status">{aviso.texto} <Link to="/panel/ajustes#suscripcion">Ver mi suscripción</Link></div>}
           {salon.status === 'suspended' && <div className="salonbanner" role="status"><b>Tu peluquería está en pausa.</b> No sale en el buscador y las clientas no pueden reservar. Si es un error, escribe a Glam Date.</div>}
           <Outlet context={{ openNew: (d?: string) => setNewFor(d ?? hoy(salon.timezone)), tick } satisfies PanelCtx} />
         </main>
@@ -1191,6 +1197,7 @@ export function Settings() {
   return (
     <>
       <div><p className="ey">Ajustes</p><h1 className="sf" style={{ fontSize: 34, marginTop: 6 }}>{salon!.name}</h1></div>
+      <Suscripcion />
       <ShareSalon />
       <div className="card col gap8">
         <p className="ey">Datos que ven las clientas</p>
@@ -1221,6 +1228,70 @@ export function Settings() {
       </div>
       <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={save}>Guardar ajustes</button>
     </>
+  );
+}
+
+// ───────── Suscripción de la peluquería (pago de Apple) ─────────
+const fechaCorta = (iso: string) => fechaLarga(parts(iso).date).replace(/^./, (c) => c.toLowerCase());
+/** Estado de la suscripción para el aviso de arriba del panel: null si no hay nada que avisar */
+export function avisoSuscripcion(b: Billing | null): { texto: string; fuerte: boolean } | null {
+  if (!b) return null;
+  if (b.state === 'expired') return { texto: b.enforced ? 'Tu peluquería no tiene suscripción: tus clientas no pueden hacer reservas nuevas.' : 'Tu periodo gratis ha terminado.', fuerte: b.enforced };
+  const dias = Math.ceil((Date.parse(b.state === 'free' ? b.free_until : b.paid_until!) - Date.now()) / 864e5);
+  if (b.state === 'free' && dias <= 14) return { texto: `Tu periodo gratis termina el ${fechaCorta(b.free_until)}. Suscríbete para seguir recibiendo reservas.`, fuerte: false };
+  if (b.state === 'paid' && b.auto_renew === false && dias <= 7) return { texto: `Tu suscripción termina el ${fechaCorta(b.paid_until!)} y no se renovará.`, fuerte: false };
+  return null;
+}
+
+function Suscripcion() {
+  const { api, salon } = useSession();
+  const toast = useToast();
+  const [b, setB] = useState<Billing | null>(null);
+  const [importe, setImporte] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const loc = useLocation();
+  const cargar = () => api.billing(salon!.id).then(setB).catch(() => setB(null));
+  useEffect(() => { cargar(); precio().then(setImporte); }, [salon!.id]); // eslint-disable-line
+  useEffect(() => { if (b && loc.hash === '#suscripcion') document.getElementById('suscripcion')?.scrollIntoView({ block: 'start' }); }, [b, loc.hash]);
+  if (!b) return null;
+  const cuota = importe ?? '14,99 €';
+  const puede = puedeComprar || api.demo;
+  async function activar(jws: string) {
+    await api.activateSubscription(salon!.id, jws);
+    await cargar();
+    toast('Suscripción activada');
+  }
+  async function suscribir() {
+    setBusy(true);
+    try { await activar(api.demo ? 'demo' : await comprar(salon!.id)); }
+    catch (e) { const m = (e as Error).message ?? ''; if (!/cancel/i.test(m)) toast(m || 'No se ha podido completar la compra', true); }
+    finally { setBusy(false); }
+  }
+  async function recuperar() {
+    setBusy(true);
+    try {
+      const jws = api.demo ? null : await restaurar(salon!.id);
+      if (!jws) toast('No hay ninguna suscripción de Glam Date en esta cuenta de Apple', true); else await activar(jws);
+    } catch (e) { toast((e as Error).message, true); } finally { setBusy(false); }
+  }
+  return (
+    <div className="card col gap8" id="suscripcion">
+      <p className="ey">Tu suscripción</p>
+      {b.state === 'free' && <p style={{ margin: 0 }}><b>Gratis hasta el {fechaCorta(b.free_until)}.</b> Después, {cuota} al mes para seguir recibiendo reservas de tus clientas.</p>}
+      {b.state === 'paid' && <p style={{ margin: 0 }}><b>Activa hasta el {fechaCorta(b.paid_until!)}.</b> {b.auto_renew ? 'Se renueva sola cada mes.' : 'No se renovará: después tus clientas no podrán hacer reservas nuevas.'}</p>}
+      {b.state === 'expired' && <p style={{ margin: 0 }}><b>{b.enforced ? 'Sin suscripción: tus clientas no pueden hacer reservas nuevas.' : 'Tu periodo gratis ha terminado.'}</b> Tus citas y tus datos siguen aquí; al suscribirte vuelve a funcionar todo.</p>}
+      {puede ? (
+        <>
+          <div className="row gap8 wrap">
+            {b.state !== 'paid' && <button className="btn sm" disabled={busy} onClick={suscribir}>{busy ? 'Un momento…' : `Suscribirme · ${cuota} al mes`}</button>}
+            {b.state === 'paid' && isNative && <button className="btn2 sm" onClick={() => gestionar().catch((e) => toast((e as Error).message, true))}>Cambiar o cancelar</button>}
+            <button className="btn3" disabled={busy} onClick={recuperar}>Restaurar compras</button>
+          </div>
+          <p className="small soft" style={{ margin: 0 }}>Glam Date para peluquerías: suscripción mensual de {cuota}. Se cobra en tu cuenta de Apple al confirmar y se renueva cada mes, salvo que la canceles al menos 24 horas antes de que acabe el periodo, desde los ajustes de tu cuenta de Apple.{' '}
+            <a href="https://juanradomenech.com/bd-condiciones" target="_blank" rel="noreferrer">Condiciones</a> · <a href="https://juanradomenech.com/bd-privacidad" target="_blank" rel="noreferrer">Privacidad</a> · <a href={EULA} target="_blank" rel="noreferrer">Términos de uso (EULA)</a></p>
+        </>
+      ) : <p className="small muted" style={{ margin: 0 }}>La suscripción se contrata desde la app de Glam Date en el iPhone.</p>}
+    </div>
   );
 }
 

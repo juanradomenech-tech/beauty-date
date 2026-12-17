@@ -216,6 +216,9 @@ export function Platform() {
           <p className="small" style={{ margin: 0 }}>Teléfono: {s.phone ? <a href={`tel:${s.phone.replace(/\s/g, '')}`}>{s.phone}</a> : '—'} · Código: {s.slug}</p>
           <p className="small muted" style={{ margin: 0 }}>Alta el {fechaLarga(parts(s.created_at).date).replace(/^./, (c) => c.toLowerCase())}{s.owner_name ? ` por ${s.owner_name}` : ''}{s.owner_phone ? <> (<a href={`tel:${s.owner_phone}`}>{telefonoBonito(s.owner_phone)}</a>)</> : null}</p>
           <p className="small soft" style={{ margin: 0 }}>{s.clients} clienta{s.clients === 1 ? '' : 's'} · {s.appointments} cita{s.appointments === 1 ? '' : 's'}</p>
+          {(s.paid_until || s.free_until) && <p className="small" style={{ margin: 0 }}>{s.paid_until && Date.parse(s.paid_until) > Date.now()
+            ? `Suscripción pagada hasta el ${fechaLarga(parts(s.paid_until).date).replace(/^./, (c) => c.toLowerCase())}`
+            : s.free_until && Date.parse(s.free_until) > Date.now() ? `Gratis hasta el ${fechaLarga(parts(s.free_until).date).replace(/^./, (c) => c.toLowerCase())}` : 'Sin suscripción'}</p>}
           <div className="row gap8 wrap">
             {s.status !== 'active' && <button className="btn sm" onClick={() => setAsk({ s, to: 'active' })}>{s.status === 'pending' ? 'Aprobar' : 'Reactivar'}</button>}
             {s.status !== 'suspended' && <button className="btn2 sm" onClick={() => setAsk({ s, to: 'suspended' })}>{s.status === 'pending' ? 'No aprobar' : 'Poner en pausa'}</button>}

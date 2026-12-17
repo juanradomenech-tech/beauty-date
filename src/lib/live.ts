@@ -1,6 +1,6 @@
 // Conexión real con Supabase. Toda la lógica que importa (huecos, solapes, permisos) vive en la base de datos.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { Api, Appointment, CartProduct, Favorite, Client, Closure, Hours, MySalon, Notice, PlatformSalon, Product, Profile, Promotion, Quote, Salon, SalonHit, Service } from './types';
+import type { Api, Appointment, Billing, CartProduct, Favorite, Client, Closure, Hours, MySalon, Notice, PlatformSalon, Product, Profile, Promotion, Quote, Salon, SalonHit, Service } from './types';
 
 const APPT = 'id,salon_id,client_id,starts_at,ends_at,minutes,price_cents,subtotal_cents,discount_cents,coupon_code,status,changed_by_salon,prev_starts_at,note,reject_reason,created_by,created_at,'
   + 'services:appointment_services(service_id,name,minutes,price_cents,position),products:appointment_products(product_id,name,price_cents,qty,position),'
@@ -85,6 +85,21 @@ export function createLiveApi(url: string, key: string): Api {
       const { data, error } = await sb.rpc('platform_salons');
       err(error);
       return data as PlatformSalon[];
+    },
+    async billing(salonId) {
+      const { data, error } = await sb.rpc('salon_billing_status', { p_salon: salonId });
+      err(error);
+      return data as Billing;
+    },
+    async activateSubscription(salonId, jws) {
+      const { data, error } = await sb.functions.invoke('iap', { body: { action: 'activar', salon_id: salonId, jws } });
+      if (error) {
+        // El servidor explica el motivo en el cuerpo de la respuesta
+        let msg = 'No se ha podido activar la suscripción';
+        try { msg = (await (error as { context?: Response }).context?.json())?.error ?? msg; } catch { /* nada */ }
+        throw new Error(msg);
+      }
+      if (data?.error) throw new Error(data.error);
     },
     async platformSetStatus(salonId, status) { const { error } = await sb.rpc('platform_set_salon_status', { p_id: salonId, p_status: status }); err(error); },
     async services(salonId) {
