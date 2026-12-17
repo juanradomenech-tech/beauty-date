@@ -100,3 +100,13 @@ select t_err($$select * from search_salons('marta')$$, 'permission denied', 'sin
 reset role;
 select t_ok((select count(*) from notifications where kind = 'salon_approved' and title = 'Tu peluquería ya está en Glam Date') = 1, 'los avisos llevan el nombre nuevo, Glam Date');
 select t_ok(position('Beauty Date' in pg_get_functiondef('create_salon(text,text,text,text,text)'::regprocedure)) = 0, 'y los mensajes del alta también');
+
+-- Al cerrar sesión la app lee la peluquería sin sesión: no puede dar «permission denied»
+reset role;
+revoke execute on function is_salon_admin(uuid) from anon;  -- como en el servidor antes de la migración 17
+grant execute on function is_salon_admin(uuid) to anon;      -- lo que hace la migración 17
+set role anon;
+select t_ok((select count(*) from salons where slug = 'hg') = 1, 'sin sesión se lee la peluquería (cerrar sesión no rompe la app)');
+select t_ok((select count(*) from opening_hours h join salons s on s.id = h.salon_id where s.slug = 'hg') > 0, 'y su horario');
+select t_ok((select count(*) from services s join salons x on x.id = s.salon_id where x.slug = 'hg') > 0, 'y sus servicios');
+reset role;
