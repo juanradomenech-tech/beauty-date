@@ -47,7 +47,7 @@ export function PanelLayout() {
       <div className="pbody">
         {/* En el móvil, las secciones se abren con este botón (así la agenda empieza arriba) */}
         <button className="pnav-toggle" aria-expanded={menu} aria-controls="secciones" onClick={() => setMenu(!menu)}>
-          <span className="row gap8" style={{ alignItems: 'center' }}><Icon n="menu" size={18} />{actual}{unread > 0 && actual !== 'Avisos' && <span className="tag change_pending">{unread} avisos</span>}</span>
+          <span className="row gap8" style={{ alignItems: 'center' }}><Icon n="menu" size={18} />{actual}{unread > 0 && actual !== 'Avisos' && <span className="tag change_pending">{unread} {unread === 1 ? 'aviso' : 'avisos'}</span>}</span>
           <span aria-hidden>{menu ? '▴' : '▾'}</span>
         </button>
         <nav id="secciones" className={'pnav' + (menu ? ' open' : '')} aria-label="Secciones" onClick={() => setMenu(false)}>
