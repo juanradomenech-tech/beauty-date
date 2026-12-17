@@ -49,7 +49,7 @@ function newSalon(o: Partial<DemoSalon> & Pick<DemoSalon, 'id' | 'slug' | 'name'
 }
 
 function seed(): Store {
-  const hg = newSalon({ id: SALON_ID, slug: 'hg', name: 'H&G', phone: '[teléfono de H&G]', address: '[dirección de H&G]', owner_name: 'Juanra', owner_phone: '+34624737735' });
+  const hg = newSalon({ id: SALON_ID, slug: 'hg', name: 'H&G', phone: null, address: null, owner_name: 'Juanra', owner_phone: '+34624737735' });
   const marta = newSalon({ id: 'salon-marta', slug: 'salon-marta', name: 'Salón Marta', town: 'Alcoy', address: 'C/ Mayor 3, Alcoy', phone: '965 000 000', owner_name: 'Marta', owner_phone: '+34600000005' });
   const ramon = newSalon({ id: 'salon-ramon', slug: 'barberia-ramon', name: 'Barbería Ramón', kind: 'Barbería', town: 'Muro de Alcoy', phone: '965 000 001', status: 'pending', owner_name: 'Ramón', owner_phone: '+34600000006' });
   const S = (sid: string, name: string, category: string, minutes: number, euros: number, position: number, id = 'svc-' + position): Service =>
