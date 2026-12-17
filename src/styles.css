@@ -266,3 +266,14 @@ label.ey { display: block; }
 .qr { width: 180px; height: 180px; image-rendering: pixelated; border: 1px solid var(--line); background: #fff; }
 .linkbox { font: 400 14px var(--sans); word-break: break-all; background: #faf7f5; padding: 10px 12px; border: 1px solid var(--line); }
 .logo p.s { max-width: min(70vw, 360px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Ficha de producto */
+.tilelink { position: absolute; inset: 0; z-index: 1; }
+.tile .fav, .tile .badge { z-index: 2; }
+.plink { color: inherit; text-decoration: none; display: block; }
+.clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pdimg { position: relative; aspect-ratio: 1 / 1; max-height: 62vh; width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.pdimg img { width: 100%; height: 100%; object-fit: cover; }
+.pdback { position: absolute; top: 10px; left: 10px; background: rgba(255,255,255,.92); border-radius: 50%; }
+.pdimg .fav { z-index: 2; }
+@media (hover: hover) { .plink:hover { text-decoration: underline; } }

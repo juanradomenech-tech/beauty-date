@@ -149,18 +149,76 @@ function ProductCard({ p, qty, onQty, deal }: { p: Product; qty: number; onQty: 
   return (
     <div className="col gap4">
       <div className="tile" style={{ background: tileColor(p.category) }}>
-        {p.image_url ? <img src={p.image_url} alt={p.name} className="tileimg" loading="lazy" /> : <CatIcon cat="Producto" />}
+        {p.image_url ? <img src={p.image_url} alt="" className="tileimg" loading="lazy" /> : <CatIcon cat="Producto" />}
+        {/* Tocar la foto abre la ficha del producto */}
+        <Link to={`/producto/${p.id}`} className="tilelink" aria-label={`Ver ${p.name}`} />
         {deal && p.in_stock && <span className="badge l">{deal}</span>}
         {!p.in_stock ? <span className="badge out">AGOTADO</span> : qty > 0 && <span className="badge">EN TU CITA</span>}
         <Fav kind="p" id={p.id} name={p.name} />
       </div>
       <p className="ey sm soft" style={{ marginTop: 4 }}>{p.brand ? `${p.brand} · ` : ''}{p.category}</p>
-      <p style={{ margin: 0, fontSize: 15, lineHeight: 1.25, minHeight: 38 }}>{p.name}</p>
-      {p.description && <p className="soft" style={{ margin: 0, fontSize: 12, lineHeight: 1.35 }}>{p.description}</p>}
+      <Link to={`/producto/${p.id}`} className="plink" style={{ margin: 0, fontSize: 15, lineHeight: 1.25, minHeight: 38 }}>{p.name}</Link>
+      {p.description && <p className="soft clamp2" style={{ margin: 0, fontSize: 12, lineHeight: 1.35 }}>{p.description}</p>}
       <p style={{ margin: '0 0 4px', fontSize: 13 }}><b style={{ fontWeight: 600 }}>{euros(p.price_cents)}</b></p>
       {!p.in_stock ? <button className="add" disabled style={{ color: 'var(--soft)', borderColor: 'var(--line2)', cursor: 'default' }}>Agotado</button>
         : qty > 0 ? <Stepper value={qty} onChange={onQty} label={p.name} />
         : <button className="add" onClick={() => onQty(1)} aria-label={`Añadir ${p.name}`}>Añadir</button>}
+    </div>
+  );
+}
+
+// ───────── ficha de un producto ─────────
+export function ProductDetail() {
+  const { id } = useParams();
+  const { products, promotions, salon } = useSession();
+  const booking = useBooking();
+  const nav = useNavigate();
+  const p = products.find((x) => x.id === id && x.visible);
+  if (!salon) return <Spinner />;
+  if (!p) return (
+    <div className="pad col gap16">
+      <h1 className="sf" style={{ fontSize: 30 }}>Este producto ya no está disponible</h1>
+      <Link to="/servicios" state={{ tab: PROD_TAB }} className="btn2 block">Ver los productos</Link>
+    </div>
+  );
+  const today = hoy(salon.timezone);
+  const deal = etiquetaDescuento('p', p.id, p.price_cents, promotions, today);
+  const qty = booking.products.find((x) => x.id === p.id)?.qty ?? 0;
+  const otros = products.filter((x) => x.visible && x.id !== p.id && x.category === p.category).slice(0, 6);
+  return (
+    <div className="col">
+      <div className="pdimg" style={{ background: tileColor(p.category) }}>
+        {p.image_url ? <img src={p.image_url} alt={p.name} /> : <CatIcon cat="Producto" size={72} />}
+        <button className="iconbtn pdback" aria-label="Volver" onClick={() => (history.length > 1 ? nav(-1) : nav('/'))}><Icon n="back" /></button>
+        {deal && p.in_stock && <span className="badge l" style={{ top: 'auto', bottom: 12, left: 12 }}>{deal}</span>}
+        <Fav kind="p" id={p.id} name={p.name} />
+      </div>
+      <div className="pad col gap12">
+        <p className="ey sm earth">{p.brand ? `${p.brand} · ` : ''}{p.category}</p>
+        <h1 className="sf" style={{ fontSize: 34, lineHeight: 1.05 }}>{p.name}</h1>
+        <p style={{ margin: 0, fontSize: 22 }}><b style={{ fontWeight: 600 }}>{euros(p.price_cents)}</b>{deal && p.in_stock && <span className="small earth" style={{ marginLeft: 10 }}>{deal} en tu cita</span>}</p>
+        {p.description && <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5, whiteSpace: 'pre-line' }}>{p.description}</p>}
+        <p className="small muted" style={{ margin: 0 }}>Te lo tendrán preparado el día de tu cita y lo pagas en {salon.name}.</p>
+        {!p.in_stock ? <p className="tag cancelled" style={{ alignSelf: 'flex-start' }}>Agotado ahora mismo</p>
+          : qty > 0 ? (
+            <div className="col gap12">
+              <div className="row between" style={{ alignItems: 'center' }}><span className="ey">En tu cita</span><Stepper value={qty} onChange={(n) => booking.setQty(p.id, n)} label={p.name} /></div>
+              <button className="btn block" onClick={() => nav(booking.selected.length ? '/hora' : '/servicios')}>{booking.selected.length ? 'Elegir día y hora' : 'Elegir servicios para tu cita'}</button>
+            </div>
+          ) : <button className="btn block" onClick={() => booking.setQty(p.id, 1)}>Añadir a mi cita</button>}
+      </div>
+      {otros.length > 0 && (
+        <>
+          <h2 className="sf pad" style={{ fontSize: 24, paddingTop: 12, paddingBottom: 12 }}>También de {p.category.toLowerCase()}</h2>
+          <div className="carousel" style={{ paddingBottom: 24 }}>
+            {otros.map((x) => (
+              <div key={x.id} style={{ flex: 'none', width: 150 }}>
+                <ProductCard p={x} qty={booking.products.find((c) => c.id === x.id)?.qty ?? 0} onQty={(n) => booking.setQty(x.id, n)} deal={etiquetaDescuento('p', x.id, x.price_cents, promotions, today)} />
+              </div>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }

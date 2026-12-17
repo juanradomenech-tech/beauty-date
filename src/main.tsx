@@ -7,7 +7,7 @@ import './styles.css';
 import { BookingProvider, SessionProvider, useSession } from './lib/session';
 import { Spinner, ToastProvider } from './components/ui';
 import { Login, Welcome } from './screens/client/Auth';
-import { Account, ClientLayout, Done, Home, MyAppointments, Notices, Services, Slots, Summary } from './screens/client/Client';
+import { Account, ClientLayout, Done, Home, MyAppointments, Notices, ProductDetail, Services, Slots, Summary } from './screens/client/Client';
 import { ChooseSalon, NewSalon, PlainLayout, Platform } from './screens/client/Salones';
 import { Agenda, Clients, PanelLayout, ProductsAdmin, PromotionsAdmin, SalonNotices, Schedule, ServicesAdmin, Settings, Stats } from './screens/admin/Panel';
 
@@ -58,6 +58,7 @@ function Gate() {
       <Route element={<ClientLayout />}>
         <Route index element={<Home />} />
         <Route path="servicios" element={<Services />} />
+        <Route path="producto/:id" element={<ProductDetail />} />
         <Route path="hora" element={<Slots />} />
         <Route path="resumen" element={<Summary />} />
         <Route path="hecho/:id" element={<Done />} />
