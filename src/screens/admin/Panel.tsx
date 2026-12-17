@@ -696,6 +696,9 @@ export function ServicesAdmin() {
         <div><p className="ey">Servicios</p><h1 className="sf" style={{ fontSize: 34, marginTop: 6 }}>Carta de servicios</h1></div>
         <button className="btn2 sm" onClick={() => setEdit({ salon_id: salon!.id, name: '', category: cats[0] ?? '', minutes: 30, price_cents: 0, price_from: false, visible: true, position: (services[services.length - 1]?.position ?? 0) + 1 })}>+ Nuevo servicio</button>
       </div>
+      {salon!.status === 'pending' && services.length > 0 && (
+        <p className="nudebox small" style={{ margin: 0 }}>Estos son los servicios habituales, con precios orientativos, para que no empieces de cero. Toca uno para cambiar su nombre, duración o precio (o borrarlo), pulsa «Sí» para ocultarlo y añade los que falten.</p>
+      )}
       <div className="scrollx">
         <table className="tb">
           <thead><tr><th>Servicio</th><th>Categoría</th><th>Duración</th><th>Precio</th><th>Visible</th><th>Orden</th></tr></thead>

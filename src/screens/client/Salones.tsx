@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { fechaLarga, parts, telefonoBonito } from '../../lib/format';
 import { useSession } from '../../lib/session';
+import { plantillaDe } from '../../lib/plantillas';
 import type { MySalon, PlatformSalon, SalonHit, SalonStatus } from '../../lib/types';
 import { DemoBar, Icon, Logo, Sheet, Spinner, useToast } from '../../components/ui';
 
@@ -120,7 +121,7 @@ export function NewSalon() {
   const [f, setF] = useState({ name: '', kind: 'Peluquería', town: '', address: '', phone: user?.phone ? telefonoBonito(user.phone) : '' });
   const [errs, setErrs] = useState<Record<string, string | undefined>>({});
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ name: string; kind: string } | null>(null);
   const set = (k: keyof typeof f, v: string) => { setF({ ...f, [k]: v }); setErrs({ ...errs, [k]: undefined, general: undefined }); };
   const Err = ({ m }: { m?: string }) => (m ? <p className="small bad" role="alert" style={{ margin: '-6px 0 0' }}>{m}</p> : null);
   async function save() {
@@ -135,16 +136,20 @@ export function NewSalon() {
     try {
       const slug = await api.createSalon({ name: f.name.trim(), kind: f.kind.trim(), town: f.town.trim(), address: f.address.trim(), phone: f.phone.trim() });
       await chooseSalon(slug);
-      setDone(f.name.trim());
+      setDone({ name: f.name.trim(), kind: f.kind.trim() });
     } catch (x) { setErrs({ general: (x as Error).message }); } finally { setBusy(false); }
   }
   if (done) return (
     <div className="pad col gap16" style={{ paddingTop: 36 }}>
       <p className="ey earth">Alta hecha</p>
-      <h1 className="sf" style={{ fontSize: 38, lineHeight: 1.05 }}>{done} ya está en <i>Beauty Date</i></h1>
+      <h1 className="sf" style={{ fontSize: 38, lineHeight: 1.05 }}>{done.name} ya está en <i>Beauty Date</i></h1>
       <p style={{ margin: 0 }}>Falta que Beauty Date la apruebe. Te avisaremos en la app.</p>
-      <p className="muted" style={{ margin: 0 }}>Mientras, prepara tus servicios, precios y horario. Tus clientas podrán buscarla y reservar en cuanto esté aprobada.</p>
-      <Link to="/panel/servicios" className="btn block">Preparar mis servicios</Link>
+      <div className="nudebox col gap8">
+        <p className="ey earth">Para que no empieces de cero</p>
+        <p style={{ margin: 0 }}>Te hemos puesto {plantillaDe(done.kind).length} servicios habituales de {(TIPOS.includes(done.kind) ? done.kind : 'Peluquería').toLowerCase()} con su duración y un precio orientativo, y un horario de martes a sábado.</p>
+        <p className="small muted" style={{ margin: 0 }}>Revísalos: cambia precios y tiempos, oculta o borra los que no hagas y añade los tuyos. Tus clientas los verán cuando la peluquería esté aprobada.</p>
+      </div>
+      <Link to="/panel/servicios" className="btn block">Revisar mis servicios</Link>
       <Link to="/panel/horario" className="btn2 block">Poner mi horario</Link>
     </div>
   );

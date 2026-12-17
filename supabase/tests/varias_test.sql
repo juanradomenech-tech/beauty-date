@@ -10,6 +10,9 @@ grant execute on function t_salon_of(text) to authenticated;
 
 -- ───────── la peluquería que ya existía sigue igual ─────────
 select t_ok((select status = 'active' and kind = 'Peluquería' from salons where slug = 'hg'), 'H&G queda aprobada al cambiar a varias peluquerías');
+select t_ok((select count(*) from services s join salons x on x.id = s.salon_id where x.slug = 'hg') = 10, 'y sus servicios no cambian (no recibe los de partida)');
+select t_ok((select count(*) from _plantilla_servicios('Spa')) = 12, 'con un tipo que no está en la lista, los de peluquería');
+select t_ok((select count(*) from _plantilla_servicios('Uñas')) = 7 and (select count(*) from _plantilla_servicios('Centro de estética')) = 9, 'uñas y estética tienen los suyos');
 select t_as('00000000-0000-0000-0000-000000000002');
 select t_ok((select count(*) from my_salons() where slug = 'hg' and not is_admin) = 1, 'Lucía tiene H&G entre sus peluquerías (por sus citas)');
 reset role;
@@ -25,14 +28,19 @@ select t_err($$select create_salon('Salón Marta', 'Peluquería', 'Alcoy', null,
 select t_ok(create_salon('  Salón Marta ', 'Peluquería', 'Alcoy', 'C/ Mayor 3', '965 000 000') = 'salon-marta', 'Marta da de alta «Salón Marta» con el código salon-marta');
 select t_ok((select status = 'pending' and is_admin from my_salons() where slug = 'salon-marta'), 'queda pendiente y ella es su administradora');
 select t_ok((select count(*) from opening_hours where salon_id = t_salon_of('salon-marta')) = 9, 'con un horario de partida que puede cambiar');
+select t_ok((select count(*) from services where salon_id = t_salon_of('salon-marta')) = 12, 'y los 12 servicios habituales de una peluquería');
+select t_ok((select name || ' ' || minutes || ' ' || price_cents from services where salon_id = t_salon_of('salon-marta') and position = 1) = 'Corte mujer 30 1800', 'en orden, con duración y precio orientativos');
+select t_ok((select count(*) from services where salon_id = t_salon_of('salon-marta') and price_from) = 3, 'los que dependen del pelo, con precio «desde»');
 insert into services (salon_id, name, category, minutes, price_cents, position) values (t_salon_of('salon-marta'), 'Corte Marta', 'Corte', 30, 1500, 1);
-select t_ok((select count(*) from services where salon_id = t_salon_of('salon-marta')) = 1, 'ya puede preparar sus servicios');
+select t_ok((select count(*) from services where salon_id = t_salon_of('salon-marta')) = 13, 'ya puede preparar sus servicios');
 update salons set kind = 'Centro de estética', town = 'Alcoi' where slug = 'salon-marta';
 select t_ok((select kind = 'Centro de estética' and town = 'Alcoi' from salons where slug = 'salon-marta'), 'y cambiar el tipo y el pueblo');
 select t_err($$update salons set status = 'active' where slug = 'salon-marta'$$, 'permission denied', 'pero no se puede aprobar ella misma');
 select t_err($$select platform_set_salon_status(t_salon_of('salon-marta'), 'active')$$, 'Sin permiso', 'ni con la función de Juanra');
 select t_ok(create_salon('Salón Marta', 'Peluquería', 'Cocentaina', null, '965000001') = 'salon-marta-2', 'si el nombre se repite, el código lleva un número');
 select create_salon('Tercera', 'Barbería', 'Muro', null, '965000002');
+select t_ok((select count(*) from services where salon_id = t_salon_of('tercera') and category = 'Barba') = 3 and (select count(*) from services where salon_id = t_salon_of('tercera')) = 7,
+            'una barbería recibe los servicios de barbería');
 select t_err($$select create_salon('Cuarta', 'Peluquería', 'Muro', null, '965000003')$$, '3 peluquerías', 'como mucho 3 altas por persona');
 reset role;
 

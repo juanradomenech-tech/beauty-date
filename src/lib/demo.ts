@@ -4,6 +4,7 @@
 import { diaHora as diaHoraCap, hoy, instante, isoDow, sumaDias, telefonoE164 } from './format';
 import { freeSlots, overlaps, type Busy } from './slots';
 import { cotizar, normalizaCodigo } from './precios';
+import { plantillaDe } from './plantillas';
 import type { Api, Appointment, CartProduct, Favorite, Client, Closure, Hours, MySalon, Notice, PlatformSalon, Product, Profile, Promotion, Quote, Salon, SalonStatus, Service, Status } from './types';
 
 type DemoAppt = Appointment & { coupon_id?: string | null };
@@ -290,6 +291,9 @@ export function createDemoApi(): Api {
         status: 'pending', created_by: ME, owner_name: st.user!.name, owner_phone: st.user!.phone }));
       st.admins.push({ salon_id: id, user_id: ME });
       for (const [d, o, c] of DEFAULT_HOURS) st.hours.push({ id: st.seq++, salon_id: id, weekday: d, opens: o, closes: c });
+      // Servicios de partida según el tipo (como _plantilla_servicios en la base de datos)
+      plantillaDe(n.kind || 'Peluquería').forEach((t, i) => st.services.push({ id: 'svc-' + uid(), salon_id: id, name: t.name, category: t.category, minutes: t.minutes,
+        price_cents: t.euros * 100, price_from: !!t.from, position: i + 1, visible: true }));
       // En la demostración, la misma persona es la administradora de Beauty Date
       st.notices.unshift({ id: st.seq++, audience: 'client', appointment_id: null, kind: 'salon_new', title: 'Peluquería nueva por aprobar',
         body: `${n.name.trim()} · ${n.town.trim()} · alta de ${st.user!.name} (${st.user!.phone ?? 'sin móvil'})`, read_at: null, created_at: new Date().toISOString(), user_id: ME, salon_id: id });

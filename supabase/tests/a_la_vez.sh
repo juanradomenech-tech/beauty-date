@@ -6,7 +6,7 @@ P="$1"
 SQL='select set_config($$request.jwt.claim.sub$$, (select id::text from auth.users where phone = $$%s$$), false);
 set role authenticated;
 begin;
-select book_appointment((select id from salons where slug=$$hg$$), array[(select id from services where name=$$Corte mujer$$)],
+select book_appointment((select id from salons where slug=$$hg$$), array[(select id from services where name=$$Corte mujer$$ and salon_id=(select id from salons where slug=$$hg$$))],
   ((current_setting($$t.jue$$))::date + time $$17:00$$) at time zone $$Europe/Madrid$$);
 select pg_sleep(%s);
 commit;'
