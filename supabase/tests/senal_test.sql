@@ -68,6 +68,11 @@ select t_ok((select deposit_status = 'refund_pending' from appointments where id
 select t_ok((select count(*) = 1 and min(r.amount_cents) = min(a.deposit_cents) and min(r.stripe_account) = 'acct_prueba'
                from deposit_refunds r join appointments a on a.id = r.appointment_id where r.payment_intent = 'pi_1'), 'se apunta la devolución entera, en la cuenta del centro');
 
+select _deposit_refunded(current_setting('t.c1')::uuid);
+select t_ok((select deposit_status = 'refunded' from appointments where id = current_setting('t.c1')::uuid)
+            and exists (select 1 from notifications where appointment_id = current_setting('t.c1')::uuid and audience = 'client' and title = 'Te hemos devuelto la señal'),
+            'hecha la devolución, a la clienta le llega «Te hemos devuelto la señal»');
+
 -- No paga a tiempo: el hueco vuelve a estar libre y otra lo puede reservar
 select t_as('00000000-0000-0000-0000-000000000006');
 select set_config('t.h1', t_hueco(1)::text, false);

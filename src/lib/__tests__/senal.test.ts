@@ -36,6 +36,7 @@ describe('señal al reservar', () => {
     await api.cancel(id);
     a = (await api.myAppointments('salon-hg')).find((x) => x.id === id)!;
     expect(a).toMatchObject({ status: 'cancelled', deposit_status: 'refunded' });
+    expect((await api.myNotices()).some((n) => n.title === 'Te hemos devuelto la señal')).toBe(true);
   });
   test('sin señal (0 %) se confirma al momento', async () => {
     const { api, svc, huecos } = await entrar();

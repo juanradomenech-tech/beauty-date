@@ -441,7 +441,10 @@ export function createDemoApi(): Api {
       const was = a.status;
       a.status = 'cancelled';
       const devolver = a.deposit_status === 'paid';
-      if (devolver) a.deposit_status = 'refunded';
+      if (devolver) {
+        a.deposit_status = 'refunded';
+        notify(a, 'client', 'deposit_refunded', 'Te hemos devuelto la señal', `${(a.deposit_cents! / 100).toFixed(2).replace('.', ',')} € de tu cita del ${diaHora(a.starts_at)} en ${s.name}. Llegará a tu tarjeta en unos días.`);
+      }
       notify(a, 'salon', 'cancelled', was === 'change_pending' ? 'No acepta el cambio y cancela' : 'Cita cancelada', `${myClient(a.salon_id)!.name} · ${diaHora(a.starts_at)}${devolver ? ' · se le devuelve la señal' : ''}`);
       save();
     },

@@ -210,7 +210,8 @@ async function devolver(req: Request) {
       const ref = await stripe('POST', 'refunds', { payment_intent: r.payment_intent, amount: r.amount_cents, metadata: { appointment_id: r.appointment_id } },
         { account: r.stripe_account, idem: `refund-${r.payment_intent}` });
       await db.from('deposit_refunds').update({ status: 'done', stripe_refund_id: ref.id, done_at: new Date().toISOString(), attempts: r.attempts + 1 }).eq('id', r.id);
-      if (r.appointment_id) await db.from('appointments').update({ deposit_status: 'refunded' }).eq('id', r.appointment_id);
+      // Devuelta: se apunta y se avisa a la clienta
+      if (r.appointment_id) await db.rpc('_deposit_refunded', { p_appt: r.appointment_id });
       hechas++;
     } catch (e) {
       const fin = r.attempts + 1 >= 6;

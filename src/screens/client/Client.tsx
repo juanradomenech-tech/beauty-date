@@ -24,6 +24,9 @@ function useMine() {
     setAppts(a); setNotices(n);
   }, [api, salon]);
   useEffect(() => { load(); if (!salon) return; return api.watch(salon.id, load); }, [api, salon, load]);
+  // Mientras se devuelve una señal, se vuelve a mirar cada pocos segundos (la hace el servidor con Stripe)
+  const devolviendo = (appts ?? []).some((a) => a.deposit_status === 'refund_pending');
+  useEffect(() => { if (!devolviendo) return; const t = setInterval(load, 4000); return () => clearInterval(t); }, [devolviendo, load]);
   const now = Date.now();
   const upcoming = (appts ?? []).filter((a) => (['confirmed', 'change_pending'].includes(a.status) || (a.status === 'pending_payment' && Date.parse(a.hold_until ?? '') > now))
       && Date.parse(a.starts_at) + a.minutes * 60000 > now)
