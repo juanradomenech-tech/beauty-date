@@ -8,7 +8,7 @@
 //   · { action: 'devolver' }                  cabecera x-bd-secret (la base de datos, al anularse una cita pagada) → hace las devoluciones
 //   · aviso de Stripe (cabecera stripe-signature): pago hecho, página caducada, cuenta actualizada
 //
-// Secretos: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET (el del punto de conexión «cuentas conectadas»), WEBHOOK_SECRET (el de los SMS),
+// Secretos: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET (el del punto de conexión «cuentas conectadas»), WEBHOOK_SECRET (opcional, = bd_webhook_secret de Vault),
 // WEB_URL (opcional). verify_jwt = false: Stripe no manda sesión; la de la app se comprueba aquí.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { firmaValida as firmaStripe, form } from './stripe.ts';
@@ -156,7 +156,9 @@ async function pagada(s: any) {
 }
 
 async function devolver(req: Request) {
-  if (!BD_SECRET || req.headers.get('x-bd-secret') !== BD_SECRET) throw new Fallo('Sin permiso', 403);
+  // No recibe datos: solo hace las devoluciones que la base de datos ya ha apuntado (con clave de idempotencia).
+  // Si hay WEBHOOK_SECRET, se exige; si no, cualquiera puede pedir que se procese la cola.
+  if (BD_SECRET && req.headers.get('x-bd-secret') !== BD_SECRET) throw new Fallo('Sin permiso', 403);
   const { data: pend } = await db.from('deposit_refunds').select('*').eq('status', 'pending').lt('attempts', 6).order('id').limit(20);
   let hechas = 0;
   for (const r of pend ?? []) {
