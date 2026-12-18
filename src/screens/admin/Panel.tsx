@@ -232,7 +232,7 @@ export function Agenda() {
                         {a.note && <span className="small soft" style={{ display: 'block', marginTop: 4 }}>«{a.note}»</span>}
                         {a.created_by === 'salon' && <span className="small soft" style={{ display: 'block', marginTop: 2 }}>Cita creada por ti</span>}
                       </span>
-                      <span className="col gap8" style={{ alignItems: 'flex-end' }}><span style={{ fontWeight: 600 }}>{euros(a.price_cents)}</span><span className={'tag ' + a.status}>{ESTADO[a.status]}</span></span>
+                      <span className="col gap8" style={{ alignItems: 'flex-end' }}><span style={{ fontWeight: 600 }}>{euros(a.price_cents)}</span>{a.deposit_cents && a.deposit_status && !['pending', 'expired'].includes(a.deposit_status) ? <span className="small earth" style={{ marginTop: -6, whiteSpace: 'nowrap', textAlign: 'right' }}>{a.deposit_status === 'paid' ? 'Señal' : SENAL[a.deposit_status]} {euros(a.deposit_cents)}{a.deposit_status === 'paid' && <span className="soft" style={{ display: 'block' }}>Queda {euros(Math.max(0, a.price_cents - a.deposit_cents))}</span>}</span> : null}<span className={'tag ' + a.status}>{ESTADO[a.status]}</span></span>
                     </button>
                   ))}
                 </div>
@@ -322,7 +322,7 @@ function Planilla({ days, list, hours, closures, tz, sel, onSel, onNew, one }: {
                     <span className="pl-t">{a.client?.name ?? 'Clienta'}</span>
                   </> : <span className="pl-t">{hora(a.starts_at, tz)} · {a.client?.name ?? 'Clienta'}</span>}
                   {h > 64 && <span className="pl-s">{textoCita(a)}</span>}
-                  {h > 96 && <span className="pl-p">{euros(a.price_cents)}{a.status === 'change_pending' ? ' · cambio pendiente' : ''}</span>}
+                  {h > 96 && <span className="pl-p">{euros(a.price_cents)}{a.deposit_status === 'paid' && a.deposit_cents ? ` · señal ${euros(a.deposit_cents)}` : ''}{a.status === 'change_pending' ? ' · cambio pendiente' : ''}</span>}
                 </button>
               );
             })}
