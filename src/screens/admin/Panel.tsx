@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
-import { diaHora, duracion, duracionCorta, ESTADO, euros, fechaLarga, hora, hoy, instante, isoDow, parts, sumaDias, telefonoBonito, telefonoE164 } from '../../lib/format';
+import { diaHora, duracion, duracionCorta, ESTADO, euros, fechaLarga, hora, hoy, instante, isoDow, parts, SENAL, sumaDias, telefonoBonito, telefonoE164 } from '../../lib/format';
 import { salonLink, useSession } from '../../lib/session';
-import { isNative, shareLink } from '../../lib/native';
+import { abrirFuera, isNative, shareLink } from '../../lib/native';
 import { comprar, EULA, gestionar, precio, puedeComprar, restaurar } from '../../lib/compras';
 import { TIPOS as TIPOS_SALON } from '../client/Salones';
 import QRCode from 'qrcode';
-import type { Appointment, Billing, CartProduct, Client, Closure, Hours, Notice, Product, PromoItem, PromoKind, Promotion, Service } from '../../lib/types';
+import type { Appointment, Billing, CartProduct, Payments, Client, Closure, Hours, Notice, Product, PromoItem, PromoKind, Promotion, Service } from '../../lib/types';
 import { cotizar, conPrecio, fechasPromo, normalizaCodigo, resumenPromo } from '../../lib/precios';
 import { CatIcon, DemoBar, Icon, Logo, Sheet, SlotPicker, Spinner, Stepper, tileColor, useToast } from '../../components/ui';
 import { reducirFoto } from '../../lib/foto';
@@ -362,6 +362,10 @@ function Detail({ a, onChanged, onDeleted }: { a: Appointment; onChanged: () => 
       {a.prev_starts_at && <p className="small muted" style={{ margin: 0 }}>Hora anterior: {diaHora(a.prev_starts_at, tz)}</p>}
       {a.note && <div className="nudebox" style={{ padding: '10px 12px', fontSize: 14 }}><b style={{ fontWeight: 600 }}>Nota de la clienta:</b> {a.note}</div>}
       {a.reject_reason && <p className="small muted" style={{ margin: 0 }}>Motivo del rechazo: {a.reject_reason}</p>}
+      {a.deposit_cents && a.deposit_status && a.deposit_status !== 'pending' && a.deposit_status !== 'expired' && (
+        <p className="small" style={{ margin: 0 }}><b style={{ fontWeight: 600 }}>{SENAL[a.deposit_status]}: {euros(a.deposit_cents)}</b>
+          {a.deposit_status === 'paid' ? ` · Queda por cobrar ${euros(Math.max(0, a.price_cents - a.deposit_cents))}.${active ? ' Si la rechazas o la eliminas, se le devuelve; si no viene, te la quedas.' : ''}` : ''}</p>
+      )}
       {!hasApp && <p className="small soft" style={{ margin: 0 }}>Esta clienta no usa la app{phone ? ': los avisos le llegan por SMS.' : ' ni tiene móvil guardado: avísala tú.'}</p>}
 
       {mode === null && (
@@ -1192,12 +1196,15 @@ export function Settings() {
   );
   async function save() {
     if (f.name.trim().length < 1) return toast('Escribe el nombre del centro', true);
-    try { await api.saveSalon(salon!.id, { ...f, name: f.name.trim() }); await reload(); toast('Ajustes guardados'); } catch (e) { toast((e as Error).message, true); }
+    // La señal se guarda en su tarjeta (no se pisa con lo que había al abrir Ajustes)
+    const { deposit_pct: _d, ...resto } = f; // eslint-disable-line @typescript-eslint/no-unused-vars
+    try { await api.saveSalon(salon!.id, { ...resto, name: f.name.trim() }); await reload(); toast('Ajustes guardados'); } catch (e) { toast((e as Error).message, true); }
   }
   return (
     <>
       <div><p className="ey">Ajustes</p><h1 className="sf" style={{ fontSize: 34, marginTop: 6 }}>{salon!.name}</h1></div>
       <Suscripcion />
+      <Senal />
       <ShareSalon />
       <div className="card col gap8">
         <p className="ey">Datos que ven las clientas</p>
@@ -1291,6 +1298,66 @@ function Suscripcion() {
             <a href="https://juanradomenech.com/bd-condiciones" target="_blank" rel="noreferrer">Condiciones</a> · <a href="https://juanradomenech.com/bd-privacidad" target="_blank" rel="noreferrer">Privacidad</a> · <a href={EULA} target="_blank" rel="noreferrer">Términos de uso (EULA)</a></p>
         </>
       ) : <p className="small muted" style={{ margin: 0 }}>La suscripción se contrata desde la app de Glam Date en el iPhone.</p>}
+    </div>
+  );
+}
+
+// ───────── Señal al reservar (Stripe) ─────────
+const PCTS = [0, 10, 20, 30, 50, 100];
+function Senal() {
+  const { api, salon, reload } = useSession();
+  const toast = useToast();
+  const [p, setP] = useState<Payments | null>(null);
+  const [busy, setBusy] = useState(false);
+  const loc = useLocation();
+  const cargar = useCallback(async (preguntar = false) => {
+    try {
+      let x = await api.payments(salon!.id);
+      // Vuelve de Stripe o aún no ha terminado: se pregunta a Stripe
+      if (preguntar || (x.connected && !x.charges_enabled)) x = { ...x, ...(await api.refreshPayments(salon!.id)) };
+      setP(x);
+    } catch { setP(null); }
+  }, [api, salon]);
+  useEffect(() => { cargar(/[?&]stripe=/.test(location.search)); }, [salon!.id]); // eslint-disable-line
+  useEffect(() => { if (p && loc.hash === '#senal') document.getElementById('senal')?.scrollIntoView({ block: 'start' }); }, [p, loc.hash]);
+  if (!p) return null;
+  const pct = salon!.deposit_pct ?? 0;
+  async function conectar() {
+    setBusy(true);
+    try {
+      const url = await api.connectPayments(salon!.id);
+      if (url) await abrirFuera(url, () => cargar(true));
+      else { await cargar(true); toast('Cuenta conectada'); }
+    } catch (e) { toast((e as Error).message, true); } finally { setBusy(false); }
+  }
+  async function poner(n: number) {
+    setBusy(true);
+    try { await api.setDeposit(salon!.id, n); await reload(); toast(n ? `Señal del ${n} % al reservar` : 'Sin señal al reservar'); }
+    catch (e) { toast((e as Error).message, true); } finally { setBusy(false); }
+  }
+  return (
+    <div className="card col gap8" id="senal">
+      <p className="ey">Señal al reservar</p>
+      <p className="small" style={{ margin: 0 }}>Para que no se pierdan horas: tus clientas pagan una parte al reservar, con tarjeta, Apple Pay o Google Pay. El dinero va a tu cuenta de Stripe; Glam Date no se lleva nada (Stripe cobra su comisión por pago, en torno al 1,5 % + 0,25 €).</p>
+      <p className="small soft" style={{ margin: 0 }}>Si la clienta cancela a tiempo ({salon!.cancel_hours} h antes) o tú rechazas o eliminas la cita, se le devuelve entera. Si no se presenta, te la quedas.</p>
+      {!p.charges_enabled ? (
+        <>
+          {p.connected && <p className="small bad" style={{ margin: 0 }}>Tu cuenta de Stripe aún no puede cobrar: termina de rellenar tus datos.</p>}
+          <div className="row gap8 wrap">
+            <button className="btn sm" disabled={busy} onClick={conectar}>{busy ? 'Un momento…' : p.connected ? 'Seguir con Stripe' : 'Conectar con Stripe'}</button>
+            {p.connected && <button className="btn3" disabled={busy} onClick={() => cargar(true)}>Comprobar</button>}
+          </div>
+          <p className="small soft" style={{ margin: 0 }}>Necesitas tus datos y una cuenta bancaria. Si ya tienes Stripe, entra con tu cuenta.</p>
+        </>
+      ) : (
+        <>
+          <span className="small soft" id="senal-pct">Cuánto pagan al reservar</span>
+          <div className="row gap8 wrap" role="group" aria-labelledby="senal-pct">
+            {PCTS.map((n) => <button key={n} type="button" disabled={busy} className={'chip' + (pct === n ? ' on' : '')} aria-pressed={pct === n} onClick={() => n !== pct && poner(n)}>{n ? `${n} %` : 'Sin señal'}</button>)}
+          </div>
+          <p className="small soft" style={{ margin: 0 }}>{pct ? `Ahora: ${pct} % del total de cada reserva.` : 'Ahora tus clientas reservan sin pagar nada.'} Los cobros y las devoluciones los ves en <a href="https://dashboard.stripe.com" target="_blank" rel="noreferrer">tu panel de Stripe</a>.</p>
+        </>
+      )}
     </div>
   );
 }

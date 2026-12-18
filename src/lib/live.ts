@@ -1,8 +1,8 @@
 // Conexión real con Supabase. Toda la lógica que importa (huecos, solapes, permisos) vive en la base de datos.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { Api, Appointment, Billing, CartProduct, Favorite, Client, Closure, Hours, MySalon, Notice, PlatformSalon, Product, Profile, Promotion, Quote, Salon, SalonHit, Service } from './types';
+import type { Api, Appointment, Billing, CartProduct, Payments, Favorite, Client, Closure, Hours, MySalon, Notice, PlatformSalon, Product, Profile, Promotion, Quote, Salon, SalonHit, Service } from './types';
 
-const APPT = 'id,salon_id,client_id,starts_at,ends_at,minutes,price_cents,subtotal_cents,discount_cents,coupon_code,status,changed_by_salon,prev_starts_at,note,reject_reason,created_by,created_at,'
+const APPT = 'id,salon_id,client_id,starts_at,ends_at,minutes,price_cents,subtotal_cents,discount_cents,coupon_code,status,deposit_cents,deposit_status,hold_until,changed_by_salon,prev_starts_at,note,reject_reason,created_by,created_at,'
   + 'services:appointment_services(service_id,name,minutes,price_cents,position),products:appointment_products(product_id,name,price_cents,qty,position),'
   + 'discounts:appointment_discounts(promotion_id,kind,label,cents,position)';
 const cart = (p: CartProduct[] | undefined | null) => (p ?? []).map((x) => ({ id: x.id, qty: x.qty }));
@@ -23,6 +23,18 @@ export function createLiveApi(url: string, key: string): Api {
   const sb: SupabaseClient = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
 
   const uid = async () => (await sb.auth.getSession()).data.session?.user.id ?? null;
+
+  // Función «pagos» (Stripe): el servidor explica el motivo del error en el cuerpo
+  async function pagos(body: Record<string, unknown>) {
+    const { data, error } = await sb.functions.invoke('pagos', { body });
+    if (error) {
+      let msg = 'No se ha podido conectar con los pagos';
+      try { msg = (await (error as { context?: Response }).context?.json())?.error ?? msg; } catch { /* nada */ }
+      throw new Error(msg);
+    }
+    if (data?.error) throw new Error(data.error);
+    return data;
+  }
 
   return {
     demo: false,
@@ -101,6 +113,16 @@ export function createLiveApi(url: string, key: string): Api {
       }
       if (data?.error) throw new Error(data.error);
     },
+    async payments(salonId) {
+      const { data, error } = await sb.rpc('salon_payments_status', { p_salon: salonId });
+      err(error);
+      return data as Payments;
+    },
+    async connectPayments(salonId) { return (await pagos({ action: 'conectar', salon_id: salonId })).url as string; },
+    async refreshPayments(salonId) { return await pagos({ action: 'estado', salon_id: salonId }) as Payments; },
+    async setDeposit(salonId, pct) { const { error } = await sb.rpc('salon_set_deposit', { p_salon: salonId, p_pct: pct }); err(error); },
+    async payDeposit(id) { return (await pagos({ action: 'pagar', appointment_id: id })).url as string; },
+    async checkDeposit(id) { await pagos({ action: 'comprobar', appointment_id: id }); },
     async platformSetStatus(salonId, status) { const { error } = await sb.rpc('platform_set_salon_status', { p_id: salonId, p_status: status }); err(error); },
     async services(salonId) {
       const { data, error } = await sb.from('services').select('*').eq('salon_id', salonId).order('position');
@@ -150,7 +172,7 @@ export function createLiveApi(url: string, key: string): Api {
       return data as Quote;
     },
     async book(salonId, serviceIds, start, note, products, code) {
-      const { data, error } = await sb.rpc('book_appointment', { p_salon: salonId, p_services: serviceIds, p_start: start, p_note: note || null, p_products: cart(products), p_code: code || null });
+      const { data, error } = await sb.rpc('book_appointment', { p_salon: salonId, p_services: serviceIds, p_start: start, p_note: note || null, p_products: cart(products), p_code: code || null, p_deposit_ok: true });
       err(error);
       return data as string;
     },

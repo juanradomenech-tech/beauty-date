@@ -21,6 +21,8 @@ export type Salon = {
   banner_eyebrow: string | null;
   banner_title: string | null;
   banner_text: string | null;
+  /** % de señal al reservar (0 = sin señal); solo se pide si el centro puede cobrar con Stripe */
+  deposit_pct: number;
 };
 
 export type Service = {
@@ -91,7 +93,12 @@ export type Favorite = { service_id: string | null; product_id: string | null };
 export type Hours = { id?: number; salon_id: string; weekday: number; opens: string; closes: string };
 export type Closure = { id: number; salon_id: string; starts_at: string; ends_at: string; reason: string | null };
 
-export type Status = 'confirmed' | 'change_pending' | 'rejected' | 'cancelled' | 'done' | 'no_show';
+/** pending_payment = reservada, esperando que pague la señal (el hueco se guarda 35 minutos) */
+export type Status = 'pending_payment' | 'confirmed' | 'change_pending' | 'rejected' | 'cancelled' | 'done' | 'no_show';
+
+export type DepositStatus = 'pending' | 'paid' | 'expired' | 'refund_pending' | 'refunded' | 'refund_failed';
+/** Cobro con tarjeta del centro (Stripe) */
+export type Payments = { connected: boolean; charges_enabled: boolean; details_submitted: boolean; deposit_pct?: number };
 
 export type ApptService = { service_id: string | null; name: string; minutes: number; price_cents: number; position: number };
 
@@ -116,6 +123,10 @@ export type Appointment = {
   reject_reason: string | null;
   created_by: 'client' | 'salon';
   created_at: string;
+  /** Señal: importe, estado y hasta cuándo se guarda el hueco sin pagar */
+  deposit_cents?: number | null;
+  deposit_status?: DepositStatus | null;
+  hold_until?: string | null;
   services: ApptService[];
   products: ApptProduct[];
   discounts: ApptDiscount[];
@@ -191,6 +202,17 @@ export interface Api {
   billing(salonId: string): Promise<Billing>;
   /** Manda al servidor la compra firmada por Apple (al suscribirse o al restaurar) */
   activateSubscription(salonId: string, jws: string): Promise<void>;
+  // señal al reservar (Stripe)
+  payments(salonId: string): Promise<Payments>;
+  /** Enlace de Stripe para conectar o terminar la cuenta del centro (null en la demostración: queda conectada) */
+  connectPayments(salonId: string): Promise<string | null>;
+  /** Pregunta a Stripe si la cuenta ya puede cobrar */
+  refreshPayments(salonId: string): Promise<Payments>;
+  setDeposit(salonId: string, pct: number): Promise<void>;
+  /** Página de pago de la señal (null en la demostración: queda pagada) */
+  payDeposit(appointmentId: string): Promise<string | null>;
+  /** Si Stripe ya la cobró, la confirma (por si su aviso tarda) */
+  checkDeposit(appointmentId: string): Promise<void>;
   // peluquería
   services(salonId: string, all?: boolean): Promise<Service[]>;
   hours(salonId: string): Promise<Hours[]>;

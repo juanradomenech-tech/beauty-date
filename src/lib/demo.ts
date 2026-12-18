@@ -3,9 +3,9 @@
 // para poder probar todas las partes. Hay otra peluquería aprobada (Salón Marta) y una pendiente (Barbería Ramón).
 import { diaHora as diaHoraCap, hoy, instante, isoDow, sumaDias, telefonoE164 } from './format';
 import { freeSlots, overlaps, type Busy } from './slots';
-import { cotizar, normalizaCodigo } from './precios';
+import { cotizar, normalizaCodigo, senal } from './precios';
 import { plantillaDe } from './plantillas';
-import type { Api, Appointment, Billing, CartProduct, Favorite, Client, Closure, Hours, MySalon, Notice, PlatformSalon, Product, Profile, Promotion, Quote, Salon, SalonStatus, Service, Status } from './types';
+import type { Api, Appointment, Billing, Payments, CartProduct, Favorite, Client, Closure, Hours, MySalon, Notice, PlatformSalon, Product, Profile, Promotion, Quote, Salon, SalonStatus, Service, Status } from './types';
 
 type DemoAppt = Appointment & { coupon_id?: string | null };
 type DemoSalon = Salon & { created_at: string; created_by: string | null; owner_name: string | null; owner_phone: string | null };
@@ -29,6 +29,8 @@ type Store = {
   seq: number;
   /** Suscripción (pagada hasta) por peluquería; el periodo gratis son 3 meses desde el alta */
   paid?: Record<string, { until: string; renews: boolean }>;
+  /** Cobro con tarjeta (Stripe) por centro: en la demostración queda conectado al momento */
+  stripe?: Record<string, boolean>;
 };
 
 const KEY = 'beauty-date-demo-v4';
@@ -46,7 +48,7 @@ function newSalon(o: Partial<DemoSalon> & Pick<DemoSalon, 'id' | 'slug' | 'name'
   return {
     phone: null, address: null, timezone: 'Europe/Madrid', kind: 'Peluquería', town: null, status: 'active',
     slot_minutes: 15, buffer_minutes: 10, min_notice_minutes: 120, max_days: 60, cancel_hours: 24, reminder_hours: 24, sms_reminders: true,
-    banner_eyebrow: null, banner_title: null, banner_text: null,
+    banner_eyebrow: null, banner_title: null, banner_text: null, deposit_pct: 0,
     created_at: new Date().toISOString(), created_by: null, owner_name: null, owner_phone: null, ...o,
   };
 }
@@ -195,8 +197,11 @@ export function createDemoApi(): Api {
   const isAdminOf = (sid: string) => st.admins.some((a) => a.salon_id === sid && a.user_id === ME);
   const visibleSalon = (s: DemoSalon) => s.status === 'active' || isAdminOf(s.id);
 
+  // % de señal que pide de verdad el centro (solo si puede cobrar)
+  const depositPct = (sid: string) => (st.stripe?.[sid] ? sal(sid).deposit_pct ?? 0 : 0);
+  const payInfo = (sid: string): Payments => ({ connected: !!st.stripe?.[sid], charges_enabled: !!st.stripe?.[sid], details_submitted: !!st.stripe?.[sid], deposit_pct: sal(sid).deposit_pct ?? 0 });
   const busy = (sid: string, exclude?: string | null): Busy[] => st.appointments
-    .filter((a) => a.salon_id === sid && ACTIVE.includes(a.status) && a.id !== exclude)
+    .filter((a) => a.salon_id === sid && (ACTIVE.includes(a.status) || (a.status === 'pending_payment' && Date.parse(a.hold_until ?? '') > Date.now())) && a.id !== exclude)
     .map((a) => ({ start: Date.parse(a.starts_at), end: Date.parse(a.starts_at) + (a.minutes + sal(sid).buffer_minutes) * 60000 }));
   const closures = (sid: string): Busy[] => st.closures.filter((c) => c.salon_id === sid).map((c) => ({ start: Date.parse(c.starts_at), end: Date.parse(c.ends_at) }));
   const hoursOf = (sid: string) => st.hours.filter((h) => h.salon_id === sid);
@@ -339,6 +344,33 @@ export function createDemoApi(): Api {
       st.paid = { ...(st.paid ?? {}), [sid]: { until: new Date(Date.now() + 30 * 864e5).toISOString(), renews: true } };
       save();
     },
+    async payments(sid) { if (!isAdminOf(sid)) fail('Sin permiso'); return wait(payInfo(sid)); },
+    async connectPayments(sid) {
+      // En la demostración no hay Stripe: la cuenta queda conectada y puede cobrar
+      await wait(0);
+      if (!isAdminOf(sid)) fail('Sin permiso');
+      st.stripe = { ...(st.stripe ?? {}), [sid]: true }; save();
+      return null;
+    },
+    async refreshPayments(sid) { if (!isAdminOf(sid)) fail('Sin permiso'); return wait(payInfo(sid)); },
+    async setDeposit(sid, pct) {
+      await wait(0);
+      if (!isAdminOf(sid)) fail('Sin permiso');
+      if (![0, 10, 20, 30, 50, 100].includes(pct)) fail('Elige 10, 20, 30, 50 o 100 %');
+      if (pct > 0 && !st.stripe?.[sid]) fail('Primero conecta tu cuenta de Stripe para poder cobrar');
+      sal(sid).deposit_pct = pct; save();
+    },
+    async payDeposit(id) {
+      // En la demostración se da por pagada al momento
+      await wait(0);
+      const a = mine(id);
+      if (a.status !== 'pending_payment') fail(a.status === 'cancelled' ? 'Se acabó el tiempo para pagar: vuelve a reservar' : 'Esta cita no tiene nada que pagar');
+      Object.assign(a, { status: 'confirmed', deposit_status: 'paid', hold_until: null });
+      notify(a, 'salon', 'booked', 'Reserva nueva · señal pagada', `${myClient(a.salon_id)!.name} · ${diaHora(a.starts_at)} · ${svcText(a)} · señal ${(a.deposit_cents! / 100).toFixed(2).replace('.', ',')} €`);
+      save();
+      return null;
+    },
+    async checkDeposit() { await wait(0); },
     async services(sid) { return wait(st.services.filter((s) => s.salon_id === sid).sort((a, b) => a.position - b.position)); },
     async hours(sid) { return wait(hoursOf(sid).sort((a, b) => a.weekday - b.weekday || a.opens.localeCompare(b.opens))); },
     async isAdmin(sid) { return wait(isAdminOf(sid)); },
@@ -374,7 +406,10 @@ export function createDemoApi(): Api {
       const q = quoteFor(st, sid, serviceIds, products, start, code, c.id, null, false);
       if (q.coupon_error) fail(q.coupon_error);
       const a = insertAppt(st, sid, c.id, start, serviceIds, note.trim() || null, 'client', products, q);
-      notify(a, 'salon', 'booked', 'Reserva nueva', `${c.name} · ${diaHora(start)} · ${svcText(a)}`);
+      // Señal: la cita espera el pago 35 minutos (el aviso al centro llega al pagar)
+      const dep = senal(q.total_cents, depositPct(sid));
+      if (dep) Object.assign(a, { status: 'pending_payment', deposit_cents: dep, deposit_status: 'pending', hold_until: new Date(Date.now() + 35 * 60000).toISOString() });
+      else notify(a, 'salon', 'booked', 'Reserva nueva', `${c.name} · ${diaHora(start)} · ${svcText(a)}`);
       save();
       return a.id;
     },
@@ -400,11 +435,14 @@ export function createDemoApi(): Api {
     async cancel(id) {
       await wait(0);
       const a = mine(id), s = sal(a.salon_id);
+      if (a.status === 'pending_payment') { Object.assign(a, { status: 'cancelled', deposit_status: 'expired' }); save(); return; }
       if (!['confirmed', 'change_pending'].includes(a.status)) fail('Esta cita ya no se puede cancelar');
       if (a.status === 'confirmed' && Date.parse(a.starts_at) < Date.now() + s.cancel_hours * 3600000) fail(`Faltan menos de ${s.cancel_hours} h: para cancelarla, llama al centro`);
       const was = a.status;
       a.status = 'cancelled';
-      notify(a, 'salon', 'cancelled', was === 'change_pending' ? 'No acepta el cambio y cancela' : 'Cita cancelada', `${myClient(a.salon_id)!.name} · ${diaHora(a.starts_at)}`);
+      const devolver = a.deposit_status === 'paid';
+      if (devolver) a.deposit_status = 'refunded';
+      notify(a, 'salon', 'cancelled', was === 'change_pending' ? 'No acepta el cambio y cancela' : 'Cita cancelada', `${myClient(a.salon_id)!.name} · ${diaHora(a.starts_at)}${devolver ? ' · se le devuelve la señal' : ''}`);
       save();
     },
     async acceptChange(id) {
@@ -448,6 +486,7 @@ export function createDemoApi(): Api {
       const a = appt(id);
       if (!['confirmed', 'change_pending'].includes(a.status)) fail('Esta cita ya no se puede rechazar');
       a.status = 'rejected'; a.reject_reason = reason.trim() || null;
+      if (a.deposit_status === 'paid') a.deposit_status = 'refunded';
       notify(a, 'client', 'rejected', `${sal(a.salon_id).name} no puede atenderte`, `Tu cita del ${diaHora(a.starts_at)} no se puede hacer.${reason.trim() ? ` Motivo: ${reason.trim()}.` : ''} Puedes reservar otra hora en la app.`);
       save();
     },
