@@ -1,6 +1,6 @@
-// Servicios de partida que recibe una peluquería al darse de alta, según su tipo (duración en minutos, precio en euros).
-// Son orientativos: la peluquera cambia precios y duraciones, oculta o borra los que no hace y añade los suyos.
-// COPIA de la función _plantilla_servicios (supabase/migrations/20261217000015_servicios_de_partida.sql):
+// Servicios de partida que recibe un centro al darse de alta, según su tipo (duración en minutos, precio en euros).
+// Son orientativos: el centro cambia precios y duraciones, oculta o borra los que no hace y añade los suyos.
+// COPIA de la función _plantilla_servicios (supabase/migrations/20261218000019_centros_de_belleza.sql):
 // si cambias una, cambia la otra (la prueba plantillas.test.ts comprueba que coinciden).
 export type Plantilla = { name: string; category: string; minutes: number; euros: number; from?: boolean };
 
@@ -47,6 +47,39 @@ export const PLANTILLAS: Record<string, Plantilla[]> = {
     { name: 'Retirada de semipermanente', category: 'Manos', minutes: 20, euros: 8 },
     { name: 'Pedicura', category: 'Pies', minutes: 45, euros: 25 },
     { name: 'Pedicura con semipermanente', category: 'Pies', minutes: 60, euros: 32 },
+  ],
+  'Pestañas y cejas': [
+    { name: 'Lifting de pestañas', category: 'Pestañas', minutes: 60, euros: 35 },
+    { name: 'Extensiones pelo a pelo', category: 'Pestañas', minutes: 120, euros: 60, from: true },
+    { name: 'Relleno de extensiones', category: 'Pestañas', minutes: 60, euros: 35 },
+    { name: 'Tinte de pestañas', category: 'Pestañas', minutes: 20, euros: 12 },
+    { name: 'Diseño de cejas', category: 'Cejas', minutes: 20, euros: 10 },
+    { name: 'Laminado de cejas', category: 'Cejas', minutes: 45, euros: 30 },
+    { name: 'Tinte de cejas', category: 'Cejas', minutes: 15, euros: 8 },
+  ],
+  'Depilación': [
+    { name: 'Piernas completas', category: 'Cera', minutes: 45, euros: 25 },
+    { name: 'Medias piernas', category: 'Cera', minutes: 30, euros: 15 },
+    { name: 'Ingles', category: 'Cera', minutes: 20, euros: 12 },
+    { name: 'Axilas', category: 'Cera', minutes: 15, euros: 8 },
+    { name: 'Labio superior', category: 'Cera', minutes: 10, euros: 5 },
+    { name: 'Láser · axilas', category: 'Láser', minutes: 20, euros: 30, from: true },
+    { name: 'Láser · piernas completas', category: 'Láser', minutes: 60, euros: 90, from: true },
+  ],
+  'Masajes y spa': [
+    { name: 'Masaje relajante', category: 'Masajes', minutes: 60, euros: 45 },
+    { name: 'Masaje descontracturante', category: 'Masajes', minutes: 60, euros: 50 },
+    { name: 'Masaje de espalda', category: 'Masajes', minutes: 30, euros: 28 },
+    { name: 'Drenaje linfático', category: 'Masajes', minutes: 60, euros: 50 },
+    { name: 'Circuito spa', category: 'Spa', minutes: 90, euros: 30 },
+    { name: 'Ritual corporal', category: 'Spa', minutes: 90, euros: 70, from: true },
+  ],
+  'Maquillaje': [
+    { name: 'Maquillaje de día', category: 'Maquillaje', minutes: 45, euros: 30 },
+    { name: 'Maquillaje de fiesta', category: 'Maquillaje', minutes: 60, euros: 45 },
+    { name: 'Maquillaje de novia', category: 'Novias', minutes: 90, euros: 120, from: true },
+    { name: 'Prueba de novia', category: 'Novias', minutes: 60, euros: 50 },
+    { name: 'Clase de automaquillaje', category: 'Clases', minutes: 90, euros: 50 },
   ],
 };
 

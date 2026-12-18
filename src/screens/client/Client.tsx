@@ -97,7 +97,7 @@ function ApptCard({ a, onChanged }: { a: Appointment; onChanged: () => void }) {
             <button className="btn2 grow" disabled={busy} onClick={() => setAsk(true)}>Cancelar cita</button>
           </div>
         ) : late ? (
-          <p className="small soft" style={{ margin: '6px 0 0' }}>Para cambiarla o cancelarla, llama a la peluquería{salon!.phone ? ` (${salon!.phone})` : ''}.</p>
+          <p className="small soft" style={{ margin: '6px 0 0' }}>Para cambiarla o cancelarla, llama al centro{salon!.phone ? ` (${salon!.phone})` : ''}.</p>
         ) : (
           <div className="row" style={{ marginTop: 6 }}>
             <button className="btn2 grow" onClick={() => { booking.beginReschedule(a.id, a.services.map((s) => s.service_id!).filter(Boolean), a.note, (a.products ?? []).filter((p) => p.product_id).map((p) => ({ id: p.product_id!, qty: p.qty })), a.coupon_code); nav('/servicios'); }}>Cambiar</button>
@@ -105,7 +105,7 @@ function ApptCard({ a, onChanged }: { a: Appointment; onChanged: () => void }) {
           </div>
         )}
         <button className="btn3" style={{ alignSelf: 'flex-start', paddingLeft: 0 }}
-          onClick={() => downloadIcs({ start: a.starts_at, minutes: a.minutes, title: `Peluquería ${salon!.name}`, where: salon!.address ?? salon!.name, desc: a.services.map((s) => s.name).join(', ') })}>
+          onClick={() => downloadIcs({ start: a.starts_at, minutes: a.minutes, title: `Cita en ${salon!.name}`, where: salon!.address ?? salon!.name, desc: a.services.map((s) => s.name).join(', ') })}>
           Añadir a mi calendario
         </button>
       </div>
@@ -341,7 +341,7 @@ export function Home() {
       <h2 className="sf pad" style={{ fontSize: 24, paddingTop: 8, paddingBottom: 12 }}>{(appts ?? []).length ? 'Lo que más reservas' : 'Nuestros servicios'}</h2>
       {!top.length && (
         <div className="pad" style={{ paddingTop: 0 }}>
-          <p className="muted" style={{ margin: 0 }}>{isAdmin ? 'Aún no has puesto servicios.' : 'Esta peluquería aún no tiene servicios para reservar.'}</p>
+          <p className="muted" style={{ margin: 0 }}>{isAdmin ? 'Aún no has puesto servicios.' : 'Este centro aún no tiene servicios para reservar.'}</p>
           {isAdmin && <Link to="/panel/servicios" className="btn2 sm" style={{ marginTop: 12 }}>Añadir mis servicios</Link>}
         </div>
       )}
@@ -467,8 +467,8 @@ function SalonPendiente() {
   return (
     <div className="salonbanner col gap8" role="status">
       <p style={{ margin: 0 }}><b>{salon.name} {pausa ? 'está en pausa' : 'está pendiente de aprobación'}</b>: todavía no admite reservas.
-        {isAdmin && !isPlatformAdmin && !pausa ? ' Te avisaremos en cuanto Glam Date la apruebe; mientras, puedes preparar tus servicios y tu horario en el panel.' : ''}</p>
-      {isPlatformAdmin && <Link to="/plataforma" className="btn2 sm" style={{ alignSelf: 'flex-start' }}>{pausa ? 'Reactivarla' : 'Aprobarla'}</Link>}
+        {isAdmin && !isPlatformAdmin && !pausa ? ' Te avisaremos en cuanto Glam Date lo apruebe; mientras, puedes preparar tus servicios y tu horario en el panel.' : ''}</p>
+      {isPlatformAdmin && <Link to="/plataforma" className="btn2 sm" style={{ alignSelf: 'flex-start' }}>{pausa ? 'Reactivarlo' : 'Aprobarlo'}</Link>}
     </div>
   );
 }
@@ -565,7 +565,7 @@ export function Summary() {
             <span>Total · {duracion(mins)}</span>
             <span>{q.discount_cents > 0 && <span className="strike" style={{ marginRight: 6 }}>{euros(q.subtotal_cents)}</span>}{anyFrom ? 'desde ' : ''}{euros(q.total_cents)}</span>
           </div>
-          <p className="soft" style={{ margin: 0, fontSize: 12 }}>Pagas en la peluquería{cart.length ? ' (también los productos)' : ''}.</p>
+          <p className="soft" style={{ margin: 0, fontSize: 12 }}>Pagas en el centro{cart.length ? ' (también los productos)' : ''}.</p>
         </div>
         {!booking.code && (codeOpen ? (
           <div className="col gap8">
@@ -578,7 +578,7 @@ export function Summary() {
             {codeErr && <p className="small bad" role="alert" style={{ margin: 0 }}>{codeErr}</p>}
           </div>
         ) : <button className="btn3" style={{ alignSelf: 'flex-start', paddingLeft: 0 }} onClick={() => setCodeOpen(true)}>¿Tienes un código de descuento?</button>)}
-        <label htmlFor="nota" className="ey">Nota para la peluquera (opcional)</label>
+        <label htmlFor="nota" className="ey">Nota para el centro (opcional)</label>
         <textarea id="nota" className="box" maxLength={300} placeholder="Traigo foto de referencia…" value={booking.note} onChange={(e) => booking.setNote(e.target.value)} />
         <p className="soft small" style={{ margin: 0 }}>Puedes cambiarla o cancelarla hasta {salon.cancel_hours} h antes desde la app.</p>
       </div>
@@ -607,8 +607,8 @@ export function Done() {
       </div>
       <div className="pad col gap12 center" style={{ paddingTop: 24 }}>
         <p className="muted" style={{ margin: 0 }}>{textoCita(a)}<br />{duracion(a.minutes)} · {euros(a.price_cents)}<span className="disc">{ahorro(a)}</span></p>
-        {(a.products ?? []).length > 0 && <p className="soft small" style={{ margin: 0 }}>Te tendremos los productos preparados. Los pagas en la peluquería.</p>}
-        <button className="btn2 block" onClick={() => downloadIcs({ start: a.starts_at, minutes: a.minutes, title: `Peluquería ${salon.name}`, where: salon.address ?? salon.name, desc: a.services.map((s) => s.name).join(', ') })}>Añadir a mi calendario</button>
+        {(a.products ?? []).length > 0 && <p className="soft small" style={{ margin: 0 }}>Te tendremos los productos preparados. Los pagas en el centro.</p>}
+        <button className="btn2 block" onClick={() => downloadIcs({ start: a.starts_at, minutes: a.minutes, title: `Cita en ${salon.name}`, where: salon.address ?? salon.name, desc: a.services.map((s) => s.name).join(', ') })}>Añadir a mi calendario</button>
         <Link to="/" className="btn block">Volver al inicio</Link>
       </div>
     </>
@@ -656,7 +656,7 @@ export function Notices() {
         <div key={n.id} className="line" style={{ flexDirection: 'column', gap: 4 }}>
           <div className="row between"><p className={'ey' + (n.kind === 'rejected' ? ' bad' : ' earth')}>{n.title}</p>{!n.read_at && <span className="tag change_pending">Nuevo</span>}</div>
           <p style={{ margin: 0, fontSize: 15 }}>{n.body}</p>
-          {n.kind === 'salon_new' && <Link to="/plataforma" className="btn2 sm" style={{ alignSelf: 'flex-start', marginTop: 4 }}>Ver peluquerías por aprobar</Link>}
+          {n.kind === 'salon_new' && <Link to="/plataforma" className="btn2 sm" style={{ alignSelf: 'flex-start', marginTop: 4 }}>Ver centros por aprobar</Link>}
           <p className="soft" style={{ margin: 0, fontSize: 12 }}>{diaHora(n.created_at, salon?.timezone)}</p>
         </div>
       ))}
@@ -680,7 +680,7 @@ export function Account() {
   return (
     <div className="pad col gap16">
       <h1 className="sf" style={{ fontSize: 32 }}>Mi cuenta</h1>
-      {isAdmin && <Link to="/panel" className="btn block">Abrir el panel de la peluquería</Link>}
+      {isAdmin && <Link to="/panel" className="btn block">Abrir el panel del centro</Link>}
       <Link to="/servicios" state={{ tab: FAV_TAB }} className="btn2 block" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><Icon n="heart" size={18} />Mis favoritos</Link>
       <label className="ey sm soft" htmlFor="acc-n">Nombre</label>
       <input id="acc-n" className="inp" style={{ fontSize: 17 }} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
@@ -690,7 +690,7 @@ export function Account() {
       <div><p className="ey sm soft">Móvil</p><p style={{ margin: '6px 0 0', fontSize: 17 }}>{telefonoBonito(user?.phone ?? null)}</p></div>
       {salon && (
         <div className="card col gap4">
-          <p className="ey sm soft">Tu peluquería ahora</p>
+          <p className="ey sm soft">Tu centro ahora</p>
           <p className="sf" style={{ fontSize: 22, margin: 0 }}>{salon.name}</p>
           <p className="ey sm earth">{[salon.kind, salon.town].filter(Boolean).join(' · ')}</p>
           {salon.address && <p style={{ margin: 0 }}>{salon.address}</p>}
@@ -698,18 +698,18 @@ export function Account() {
         </div>
       )}
       <div className="col">
-        <p className="ey sm soft" style={{ marginBottom: 4 }}>Mis peluquerías</p>
+        <p className="ey sm soft" style={{ marginBottom: 4 }}>Mis centros</p>
         {mySalons.map((s) => (
           <div key={s.id} className="line" style={{ alignItems: 'center' }}>
             <span className="grow">{s.name}<span className="soft small" style={{ display: 'block' }}>{[s.kind, s.town].filter(Boolean).join(' · ')}{s.is_admin ? ' · tuya' : ''}</span></span>
-            {s.id === salon?.id ? <span className="tag confirmed">Elegida</span> : <Link to="/elegir" className="btn3">Cambiar</Link>}
+            {s.id === salon?.id ? <span className="tag confirmed">Elegido</span> : <Link to="/elegir" className="btn3">Cambiar</Link>}
             {!s.is_admin && s.id !== salon?.id && <button className="btn3" onClick={() => setQuitar({ id: s.id, name: s.name })}>Quitar</button>}
           </div>
         ))}
-        <Link to="/elegir" className="btn2 sm" style={{ alignSelf: 'flex-start', marginTop: 10 }}>Añadir otra peluquería</Link>
+        <Link to="/elegir" className="btn2 sm" style={{ alignSelf: 'flex-start', marginTop: 10 }}>Añadir otro centro</Link>
       </div>
-      {isPlatformAdmin && <Link to="/plataforma" className="btn2 block">Peluquerías por aprobar (Glam Date)</Link>}
-      {!mySalons.some((s) => s.is_admin) && <p className="small muted" style={{ margin: 0 }}>¿Tienes una peluquería? <Link to="/alta">Dala de alta</Link>.</p>}
+      {isPlatformAdmin && <Link to="/plataforma" className="btn2 block">Centros por aprobar (Glam Date)</Link>}
+      {!mySalons.some((s) => s.is_admin) && <p className="small muted" style={{ margin: 0 }}>¿Tienes un centro de belleza? <Link to="/alta">Dalo de alta</Link>.</p>}
       <hr className="hr" />
       <a href="https://juanradomenech.com/bd-privacidad" target="_blank" rel="noreferrer">Privacidad</a>
       <a href="https://juanradomenech.com/bd-condiciones" target="_blank" rel="noreferrer">Condiciones de uso</a>

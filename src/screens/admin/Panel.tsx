@@ -33,8 +33,8 @@ export function PanelLayout() {
   if (!isAdmin) {
     return (
       <div className="app pad col gap16" style={{ paddingTop: 60 }}>
-        <h1 className="sf" style={{ fontSize: 32 }}>Panel de la peluquería</h1>
-        <p className="muted">{user ? 'Tu cuenta no tiene acceso al panel de esta peluquería. Si es la tuya y no la ves, escribe a Glam Date.' : 'Entra con tu móvil para abrir el panel.'}</p>
+        <h1 className="sf" style={{ fontSize: 32 }}>Panel del centro</h1>
+        <p className="muted">{user ? 'Tu cuenta no tiene acceso al panel de este centro. Si es el tuyo y no la ves, escribe a Glam Date.' : 'Entra con tu móvil para abrir el panel.'}</p>
         <Link to="/" className="btn">Ir a la app</Link>
       </div>
     );
@@ -70,9 +70,9 @@ export function PanelLayout() {
           <NavLink to="/panel/ajustes">Ajustes</NavLink>
         </nav>
         <main className="pmain">
-          {salon.status === 'pending' && <div className="salonbanner" role="status"><b>Tu peluquería está pendiente de aprobación.</b> Ya puedes preparar servicios, horario y productos; las clientas la verán y podrán reservar cuando Glam Date la apruebe.</div>}
+          {salon.status === 'pending' && <div className="salonbanner" role="status"><b>Tu centro está pendiente de aprobación.</b> Ya puedes preparar servicios, horario y productos; las clientas lo verán y podrán reservar cuando Glam Date lo apruebe.</div>}
           {aviso && salon.status === 'active' && <div className={'salonbanner' + (aviso.fuerte ? ' fuerte' : '')} role="status">{aviso.texto} <Link to="/panel/ajustes#suscripcion">Ver mi suscripción</Link></div>}
-          {salon.status === 'suspended' && <div className="salonbanner" role="status"><b>Tu peluquería está en pausa.</b> No sale en el buscador y las clientas no pueden reservar. Si es un error, escribe a Glam Date.</div>}
+          {salon.status === 'suspended' && <div className="salonbanner" role="status"><b>Tu centro está en pausa.</b> No sale en el buscador y las clientas no pueden reservar. Si es un error, escribe a Glam Date.</div>}
           <Outlet context={{ openNew: (d?: string) => setNewFor(d ?? hoy(salon.timezone)), tick } satisfies PanelCtx} />
         </main>
       </div>
@@ -777,7 +777,7 @@ export function ProductsAdmin() {
         <div><p className="ey">Productos</p><h1 className="sf" style={{ fontSize: 34, marginTop: 6 }}>Catálogo</h1></div>
         <button className="btn2 sm" onClick={() => setEdit({ salon_id: salon!.id, name: '', brand: '', category: cats[0] ?? 'Cuidado', description: '', in_stock: true, visible: true, position: (products[products.length - 1]?.position ?? 0) + 1 })}>+ Nuevo producto</button>
       </div>
-      <p className="muted small" style={{ margin: 0 }}>Las clientas los añaden a su cita desde «Reservar» y los pagan en la peluquería. Si se acaba uno, márcalo como agotado.</p>
+      <p className="muted small" style={{ margin: 0 }}>Las clientas los añaden a su cita desde «Reservar» y los pagan en el centro. Si se acaba uno, márcalo como agotado.</p>
       {!products.length ? <div className="card"><p className="muted" style={{ margin: 0 }}>Aún no hay productos. Crea el primero con «+ Nuevo producto».</p></div> : (
         <div className="scrollx">
           <table className="tb">
@@ -1191,7 +1191,7 @@ export function Settings() {
     </div>
   );
   async function save() {
-    if (f.name.trim().length < 1) return toast('Escribe el nombre de la peluquería', true);
+    if (f.name.trim().length < 1) return toast('Escribe el nombre del centro', true);
     try { await api.saveSalon(salon!.id, { ...f, name: f.name.trim() }); await reload(); toast('Ajustes guardados'); } catch (e) { toast((e as Error).message, true); }
   }
   return (
@@ -1201,7 +1201,7 @@ export function Settings() {
       <ShareSalon />
       <div className="card col gap8">
         <p className="ey">Datos que ven las clientas</p>
-        <label className="small soft" htmlFor="a-nm">Nombre de la peluquería</label><input id="a-nm" className="box" value={f.name} maxLength={60} onChange={(e) => setF({ ...f, name: e.target.value })} />
+        <label className="small soft" htmlFor="a-nm">Nombre del centro</label><input id="a-nm" className="box" value={f.name} maxLength={60} onChange={(e) => setF({ ...f, name: e.target.value })} />
         <span className="small soft" id="a-kd">Tipo (sale debajo de «Glam Date»)</span>
         <div className="row gap8 wrap" role="group" aria-labelledby="a-kd">{[...new Set([...TIPOS_SALON, f.kind])].map((t) => (
           <button key={t} type="button" className={'chip' + (f.kind === t ? ' on' : '')} aria-pressed={f.kind === t} onClick={() => setF({ ...f, kind: t })}>{t}</button>
@@ -1236,7 +1236,7 @@ const fechaCorta = (iso: string) => fechaLarga(parts(iso).date).replace(/^./, (c
 /** Estado de la suscripción para el aviso de arriba del panel: null si no hay nada que avisar */
 export function avisoSuscripcion(b: Billing | null): { texto: string; fuerte: boolean } | null {
   if (!b) return null;
-  if (b.state === 'expired') return { texto: b.enforced ? 'Tu peluquería no tiene suscripción: tus clientas no pueden hacer reservas nuevas.' : 'Tu periodo gratis ha terminado.', fuerte: b.enforced };
+  if (b.state === 'expired') return { texto: b.enforced ? 'Tu centro no tiene suscripción: tus clientas no pueden hacer reservas nuevas.' : 'Tu periodo gratis ha terminado.', fuerte: b.enforced };
   const dias = Math.ceil((Date.parse(b.state === 'free' ? b.free_until : b.paid_until!) - Date.now()) / 864e5);
   if (b.state === 'free' && dias <= 14) return { texto: `Tu periodo gratis termina el ${fechaCorta(b.free_until)}. Suscríbete para seguir recibiendo reservas.`, fuerte: false };
   if (b.state === 'paid' && b.auto_renew === false && dias <= 7) return { texto: `Tu suscripción termina el ${fechaCorta(b.paid_until!)} y no se renovará.`, fuerte: false };
@@ -1287,7 +1287,7 @@ function Suscripcion() {
             {b.state === 'paid' && isNative && <button className="btn2 sm" onClick={() => gestionar().catch((e) => toast((e as Error).message, true))}>Cambiar o cancelar</button>}
             <button className="btn3" disabled={busy} onClick={recuperar}>Restaurar compras</button>
           </div>
-          <p className="small soft" style={{ margin: 0 }}>Glam Date para peluquerías: suscripción mensual de {cuota}. Se cobra en tu cuenta de Apple al confirmar y se renueva cada mes, salvo que la canceles al menos 24 horas antes de que acabe el periodo, desde los ajustes de tu cuenta de Apple.{' '}
+          <p className="small soft" style={{ margin: 0 }}>Glam Date para centros: suscripción mensual de {cuota}. Se cobra en tu cuenta de Apple al confirmar y se renueva cada mes, salvo que la canceles al menos 24 horas antes de que acabe el periodo, desde los ajustes de tu cuenta de Apple.{' '}
             <a href="https://juanradomenech.com/bd-condiciones" target="_blank" rel="noreferrer">Condiciones</a> · <a href="https://juanradomenech.com/bd-privacidad" target="_blank" rel="noreferrer">Privacidad</a> · <a href={EULA} target="_blank" rel="noreferrer">Términos de uso (EULA)</a></p>
         </>
       ) : <p className="small muted" style={{ margin: 0 }}>La suscripción se contrata desde la app de Glam Date en el iPhone.</p>}
@@ -1310,7 +1310,7 @@ function ShareSalon() {
     <div className="card col gap8">
       <p className="ey">Tu enlace y tu QR</p>
       <p className="small muted" style={{ margin: 0 }}>Compártelo por WhatsApp o pon el QR en el mostrador: quien lo abra entra directamente en {salon!.name}. También pueden buscarte en la app por tu nombre, tu pueblo o el código <b>{salon!.slug}</b>.</p>
-      {salon!.status !== 'active' && <p className="small bad" style={{ margin: 0 }}>Funcionará cuando Glam Date apruebe tu peluquería.</p>}
+      {salon!.status !== 'active' && <p className="small bad" style={{ margin: 0 }}>Funcionará cuando Glam Date apruebe tu centro.</p>}
       <p className="linkbox" style={{ margin: 0 }}>{url}</p>
       <div className="row gap8 wrap">
         <button className="btn sm" onClick={share}>Compartir enlace</button>
@@ -1362,7 +1362,7 @@ export function Stats() {
             {!topList.length && <p className="muted small" style={{ margin: 0 }}>Aún no hay citas en este periodo.</p>}
             {topList.map(([n, c]) => <div key={n} className="row between"><span>{n}</span><span className="muted">{c}</span></div>)}
           </div>
-          <p className="small soft" style={{ margin: 0 }}>La facturación es una estimación con los precios de la app (el cobro se hace en la peluquería).</p>
+          <p className="small soft" style={{ margin: 0 }}>La facturación es una estimación con los precios de la app (el cobro se hace en el centro).</p>
         </>
       )}
     </>

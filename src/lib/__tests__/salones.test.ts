@@ -21,7 +21,7 @@ describe('peluquerías', () => {
   test('las pendientes no salen ni admiten reservas', async () => {
     const api = await entrar();
     expect(await api.searchSalons('ramon')).toEqual([]);
-    await expect(api.salon('barberia-ramon')).rejects.toThrow('no encontrada');
+    await expect(api.salon('barberia-ramon')).rejects.toThrow('no encontrado');
     await expect(api.book('salon-ramon', ['svc-r1'], new Date(Date.now() + 5 * 864e5).toISOString(), '')).rejects.toThrow('aún no admite reservas');
   });
   test('alta de una peluquería: queda pendiente, con código único, y al aprobarla aparece', async () => {

@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Para hacer la foto de un producto del catálogo de la peluquería.</string>
+	<string>Para hacer la foto de un producto del catálogo del centro.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Para elegir la foto de un producto del catálogo de la peluquería.</string>
+	<string>Para elegir la foto de un producto del catálogo del centro.</string>
   <key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
 	<key>CFBundleDevelopmentRegion</key>

@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { PLANTILLAS, plantillaDe } from '../plantillas';
 import { createDemoApi } from '../demo';
 
-const sql = readFileSync(new URL('../../../supabase/migrations/20261217000015_servicios_de_partida.sql', import.meta.url), 'utf8');
+const sql = readFileSync(new URL('../../../supabase/migrations/20261218000019_centros_de_belleza.sql', import.meta.url), 'utf8');
 const enSql = [...sql.matchAll(/\('([^']+)', (\d+), '([^']+)', '([^']+)', (\d+), (\d+), (true|false)\)/g)]
   .map((m) => ({ kind: m[1], pos: +m[2], name: m[3], category: m[4], minutes: +m[5], euros: +m[6], from: m[7] === 'true' }));
 

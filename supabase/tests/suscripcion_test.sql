@@ -46,9 +46,9 @@ reset role;
 select _iap_apply(t_salon_of('hg'), null, '2000000111', 'glamdate.peluqueria.mensual', now() + interval '3 days', 'Sandbox', true);
 select t_ok((select paid_until > now() + interval '20 days' from salon_billing where salon_id = t_salon_of('hg')), 'una transacción antigua que llega tarde no acorta lo pagado');
 select t_err($$select _iap_apply(t_salon_of('hg'), '00000000-0000-0000-0000-000000000002', '2000000222', 'p', now() + interval '1 month', 'Sandbox', true)$$,
-             'Solo la peluquera', 'una clienta no puede activar la suscripción de la peluquería');
+             'Solo quien administra', 'una clienta no puede activar la suscripción de la peluquería');
 select t_err($$select _iap_apply(t_salon_of('salon-marta'), null, '2000000111', 'p', now() + interval '1 month', 'Sandbox', true)$$,
-             'ya está en otra peluquería', 'una suscripción vale para una sola peluquería');
+             'ya está en otro centro', 'una suscripción vale para una sola peluquería');
 -- Reembolso o baja comunicada por Apple: vence ya
 select _iap_apply(t_salon_of('hg'), null, '2000000111', 'glamdate.peluqueria.mensual', now() - interval '1 minute', 'Sandbox', null);
 select t_ok(not salon_takes_bookings(t_salon_of('hg')), 'si Apple la da por vencida (reembolso), deja de admitir reservas');

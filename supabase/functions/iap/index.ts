@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
       if (!u?.user) return responder({ error: 'Entra con tu móvil para suscribirte' }, 401);
       const salon = String(cuerpo.salon_id ?? '');
       const t = await verificarJWS<Transaccion>(String(cuerpo.jws ?? ''), { raiz: r });
-      if (t.appAccountToken && t.appAccountToken.toLowerCase() !== salon.toLowerCase()) throw new Error('Esa compra es de otra peluquería');
+      if (t.appAccountToken && t.appAccountToken.toLowerCase() !== salon.toLowerCase()) throw new Error('Esa compra es de otro centro');
       const res = await guardar(salon, u.user.id, t, null);
       return responder({ ok: true, ...res });
     }

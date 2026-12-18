@@ -52,7 +52,7 @@ export function createLiveApi(url: string, key: string): Api {
     async salon(slug) {
       const { data, error } = await sb.from('salons').select('*').eq('slug', slug).maybeSingle();
       err(error);
-      if (!data) throw new Error('Peluquería no encontrada');
+      if (!data) throw new Error('Centro no encontrado');
       return data as Salon;
     },
     async mySalons() {

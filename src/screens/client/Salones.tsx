@@ -7,8 +7,8 @@ import { plantillaDe } from '../../lib/plantillas';
 import type { MySalon, PlatformSalon, SalonHit, SalonStatus } from '../../lib/types';
 import { DemoBar, Icon, Logo, Sheet, Spinner, useToast } from '../../components/ui';
 
-const ESTADO: Record<SalonStatus, [string, string]> = { pending: ['Pendiente', 'change_pending'], active: ['Aprobada', 'confirmed'], suspended: ['En pausa', 'cancelled'] };
-export const TIPOS = ['Peluquería', 'Barbería', 'Centro de estética', 'Uñas'];
+const ESTADO: Record<SalonStatus, [string, string]> = { pending: ['Pendiente', 'change_pending'], active: ['Aprobado', 'confirmed'], suspended: ['En pausa', 'cancelled'] };
+export const TIPOS = ['Peluquería', 'Barbería', 'Centro de estética', 'Uñas', 'Pestañas y cejas', 'Depilación', 'Masajes y spa', 'Maquillaje'];
 const lugar = (s: { kind: string; town: string | null }) => [s.kind, s.town].filter(Boolean).join(' · ');
 
 /** Pantallas sin barra de abajo (elegir, alta, administración) */
@@ -23,7 +23,7 @@ export function PlainLayout() {
       <DemoBar />
       <header className="top">
         {canBack ? <button className="iconbtn" aria-label="Volver" onClick={() => (salon ? nav(-1) : nav('/', { replace: true }))}><Icon n="back" /></button> : <span style={{ width: 44 }} />}
-        <Logo sub={salon ? undefined : 'Reserva en tu peluquería'} />
+        <Logo sub={salon ? undefined : 'Reserva en tu centro de belleza'} />
         <span style={{ width: 44 }} />
       </header>
       <main className="main"><Outlet /></main>
@@ -40,7 +40,7 @@ function SalonRow({ s, current, onPick, extra }: { s: SalonHit | MySalon; curren
         {s.address && <span className="small muted">{s.address}</span>}
         {extra && <span className="small soft">{extra}</span>}
       </span>
-      {current ? <span className="tag confirmed">Elegida</span> : <Icon n="next" size={20} />}
+      {current ? <span className="tag confirmed">Elegido</span> : <Icon n="next" size={20} />}
     </button>
   );
 }
@@ -68,29 +68,29 @@ export function ChooseSalon() {
   return (
     <div className="pad col gap16">
       <div className="col gap8">
-        <h1 className="sf" style={{ fontSize: 36, lineHeight: 1.05 }}>{salon ? 'Tus peluquerías' : <>Elige tu <i>peluquería</i></>}</h1>
-        <p className="muted" style={{ margin: 0 }}>Búscala por su nombre o por tu pueblo. Si te han pasado su enlace o su QR, ábrelo y entrarás directamente.</p>
+        <h1 className="sf" style={{ fontSize: 36, lineHeight: 1.05 }}>{salon ? 'Tus centros' : <>Elige tu <i>centro</i></>}</h1>
+        <p className="muted" style={{ margin: 0 }}>Búscalo por su nombre o por tu pueblo. Si te han pasado su enlace o su QR, ábrelo y entrarás directamente.</p>
       </div>
-      {missing && <p className="nudebox small" role="alert" style={{ margin: 0 }}>El enlace que has abierto no lleva a ninguna peluquería disponible. Búscala aquí o pide a tu peluquería su enlace.</p>}
+      {missing && <p className="nudebox small" role="alert" style={{ margin: 0 }}>El enlace que has abierto no lleva a ningún centro disponible. Búscalo aquí o pide a tu centro su enlace.</p>}
       <label htmlFor="busca" className="ey">Buscar</label>
       <input id="busca" className="inp" type="search" placeholder="Nombre, pueblo o código" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" enterKeyHint="search" />
       {hits !== null && (
         <div className="col" aria-live="polite">
-          {!hits.length && <p className="muted" style={{ margin: 0 }}>No encontramos ninguna con «{q.trim()}». Prueba con el pueblo, o pide a tu peluquería su enlace o su código.</p>}
+          {!hits.length && <p className="muted" style={{ margin: 0 }}>No encontramos ninguno con «{q.trim()}». Prueba con el pueblo, o pide a tu centro su enlace o su código.</p>}
           {hits.map((h) => <SalonRow key={h.id} s={h} current={salon?.id === h.id} onPick={() => pick(h.slug)} />)}
         </div>
       )}
       {hits === null && mySalons.length > 0 && (
         <div className="col">
-          <p className="ey sm soft" style={{ marginBottom: 4 }}>{salon ? 'Cambia a otra' : 'Las tuyas'}</p>
+          <p className="ey sm soft" style={{ marginBottom: 4 }}>{salon ? 'Cambia a otro' : 'Los tuyos'}</p>
           {mySalons.map((s) => <SalonRow key={s.id} s={s} current={salon?.id === s.id} onPick={() => pick(s.slug)}
-            extra={s.is_admin ? (s.status === 'pending' ? 'Tuya · pendiente de aprobar' : s.status === 'suspended' ? 'Tuya · en pausa' : 'Tuya') : undefined} />)}
+            extra={s.is_admin ? (s.status === 'pending' ? 'Tuyo · pendiente de aprobar' : s.status === 'suspended' ? 'Tuyo · en pausa' : 'Tuyo') : undefined} />)}
         </div>
       )}
       <div className="card col gap8" style={{ marginTop: 8 }}>
-        <p className="ey">¿Tienes una peluquería?</p>
-        <p className="small muted" style={{ margin: 0 }}>Dala de alta y tus clientas reservarán contigo desde Glam Date.</p>
-        <Link to="/alta" className="btn2 sm" style={{ alignSelf: 'flex-start' }}>Dar de alta mi peluquería</Link>
+        <p className="ey">¿Tienes un centro de belleza?</p>
+        <p className="small muted" style={{ margin: 0 }}>Dalo de alta y tus clientas reservarán contigo desde Glam Date.</p>
+        <Link to="/alta" className="btn2 sm" style={{ alignSelf: 'flex-start' }}>Dar de alta mi centro</Link>
       </div>
     </div>
   );
@@ -105,12 +105,12 @@ export function SalonSwitcher({ onClose }: { onClose: () => void }) {
     try { await chooseSalon(slug); onClose(); nav('/', { replace: true }); } catch (e) { toast((e as Error).message, true); }
   }
   return (
-    <Sheet title="Tus peluquerías" onClose={onClose}>
+    <Sheet title="Tus centros" onClose={onClose}>
       <div className="col">
         {mySalons.map((s) => <SalonRow key={s.id} s={s} current={salon?.id === s.id} onPick={() => (salon?.id === s.id ? onClose() : pick(s.slug))}
-          extra={s.is_admin ? (s.status === 'pending' ? 'Tuya · pendiente de aprobar' : 'Tuya') : undefined} />)}
+          extra={s.is_admin ? (s.status === 'pending' ? 'Tuyo · pendiente de aprobar' : 'Tuyo') : undefined} />)}
       </div>
-      <button className="btn2 block" onClick={() => { onClose(); nav('/elegir'); }}>Buscar otra peluquería</button>
+      <button className="btn2 block" onClick={() => { onClose(); nav('/elegir'); }}>Buscar otro centro</button>
     </Sheet>
   );
 }
@@ -126,9 +126,9 @@ export function NewSalon() {
   const Err = ({ m }: { m?: string }) => (m ? <p className="small bad" role="alert" style={{ margin: '-6px 0 0' }}>{m}</p> : null);
   async function save() {
     const e: Record<string, string> = {};
-    if (f.name.trim().length < 2) e.name = 'Escribe el nombre de la peluquería';
+    if (f.name.trim().length < 2) e.name = 'Escribe el nombre del centro';
     if (f.town.trim().length < 2) e.town = 'Escribe el pueblo o la ciudad';
-    if (f.phone.replace(/\D/g, '').length < 9) e.phone = 'Escribe el teléfono de la peluquería';
+    if (f.phone.replace(/\D/g, '').length < 9) e.phone = 'Escribe el teléfono del centro';
     if (f.kind.trim().length < 2) e.kind = 'Elige o escribe el tipo';
     setErrs(e);
     if (Object.keys(e).length) return;
@@ -143,11 +143,11 @@ export function NewSalon() {
     <div className="pad col gap16" style={{ paddingTop: 36 }}>
       <p className="ey earth">Alta hecha</p>
       <h1 className="sf" style={{ fontSize: 38, lineHeight: 1.05 }}>{done.name} ya está en <i>Glam Date</i></h1>
-      <p style={{ margin: 0 }}>Falta que Glam Date la apruebe. Te avisaremos en la app.</p>
+      <p style={{ margin: 0 }}>Falta que Glam Date lo apruebe. Te avisaremos en la app.</p>
       <div className="nudebox col gap8">
         <p className="ey earth">Para que no empieces de cero</p>
         <p style={{ margin: 0 }}>Te hemos puesto {plantillaDe(done.kind).length} servicios habituales de {(TIPOS.includes(done.kind) ? done.kind : 'Peluquería').toLowerCase()} con su duración y un precio orientativo, y un horario de martes a sábado.</p>
-        <p className="small muted" style={{ margin: 0 }}>Revísalos: cambia precios y tiempos, oculta o borra los que no hagas y añade los tuyos. Tus clientas los verán cuando la peluquería esté aprobada.</p>
+        <p className="small muted" style={{ margin: 0 }}>Revísalos: cambia precios y tiempos, oculta o borra los que no hagas y añade los tuyos. Tus clientas los verán cuando tu centro esté aprobado.</p>
       </div>
       <Link to="/panel/servicios" className="btn block">Revisar mis servicios</Link>
       <Link to="/panel/horario" className="btn2 block">Poner mi horario</Link>
@@ -155,7 +155,7 @@ export function NewSalon() {
   );
   return (
     <form className="pad col gap12" onSubmit={(e) => { e.preventDefault(); save(); }} noValidate>
-      <h1 className="sf" style={{ fontSize: 36, lineHeight: 1.05 }}>Da de alta tu <i>peluquería</i></h1>
+      <h1 className="sf" style={{ fontSize: 36, lineHeight: 1.05 }}>Da de alta tu <i>centro</i></h1>
       <p className="muted" style={{ margin: '0 0 8px' }}>Tus clientas la encontrarán por su nombre o por el pueblo, y tendrás un enlace y un QR para compartir.</p>
       <label className="ey" htmlFor="ns-n">Nombre</label>
       <input id="ns-n" className={'box' + (errs.name ? ' invalid' : '')} value={f.name} maxLength={60} placeholder="Salón Marta" aria-invalid={!!errs.name} onChange={(e) => set('name', e.target.value)} />
@@ -170,11 +170,11 @@ export function NewSalon() {
       <Err m={errs.town} />
       <label className="ey" htmlFor="ns-a">Dirección (opcional)</label>
       <input id="ns-a" className="box" value={f.address} maxLength={120} placeholder="C/ Mayor 3" onChange={(e) => set('address', e.target.value)} />
-      <label className="ey" htmlFor="ns-p">Teléfono de la peluquería</label>
+      <label className="ey" htmlFor="ns-p">Teléfono del centro</label>
       <input id="ns-p" className={'box' + (errs.phone ? ' invalid' : '')} type="tel" inputMode="tel" value={f.phone} maxLength={20} aria-invalid={!!errs.phone} onChange={(e) => set('phone', e.target.value)} />
       <Err m={errs.phone} />
       {errs.general && <p className="small bad" role="alert" style={{ margin: 0 }}>{errs.general}</p>}
-      <p className="small soft" style={{ margin: '4px 0 0' }}>Al darla de alta aceptas las <a href="https://juanradomenech.com/bd-condiciones" target="_blank" rel="noreferrer">condiciones para peluquerías</a>. Tú eres la responsable de los datos de tus clientas.</p>
+      <p className="small soft" style={{ margin: '4px 0 0' }}>Al darlo de alta aceptas las <a href="https://juanradomenech.com/bd-condiciones" target="_blank" rel="noreferrer">condiciones para centros</a>. Tú eres la responsable de los datos de tus clientas.</p>
       <button className="btn block" disabled={busy}>{busy ? 'Dando de alta…' : 'Dar de alta'}</button>
     </form>
   );
@@ -192,7 +192,7 @@ export function Platform() {
   if (!list) return <Spinner />;
   async function go() {
     if (!ask) return;
-    try { await api.platformSetStatus(ask.s.id, ask.to); toast(ask.to === 'active' ? `${ask.s.name} aprobada` : ask.to === 'suspended' ? `${ask.s.name} en pausa` : 'Hecho'); setAsk(null); await load(); await reload(); }
+    try { await api.platformSetStatus(ask.s.id, ask.to); toast(ask.to === 'active' ? `${ask.s.name} aprobado` : ask.to === 'suspended' ? `${ask.s.name} en pausa` : 'Hecho'); setAsk(null); await load(); await reload(); }
     catch (e) { toast((e as Error).message, true); }
   }
   const pend = list.filter((s) => s.status === 'pending').length;
@@ -200,8 +200,8 @@ export function Platform() {
     <div className="pad col gap16">
       <div className="col gap8">
         <p className="ey">Administración de Glam Date</p>
-        <h1 className="sf" style={{ fontSize: 34, lineHeight: 1.05 }}>Peluquerías</h1>
-        <p className="muted" style={{ margin: 0 }}>{pend ? `${pend} pendiente${pend > 1 ? 's' : ''} de aprobar.` : 'Ninguna pendiente.'} Una peluquería pendiente o en pausa no sale en el buscador y no admite reservas.</p>
+        <h1 className="sf" style={{ fontSize: 34, lineHeight: 1.05 }}>Centros</h1>
+        <p className="muted" style={{ margin: 0 }}>{pend ? `${pend} pendiente${pend > 1 ? 's' : ''} de aprobar.` : 'Ninguno pendiente.'} Un centro pendiente o en pausa no sale en el buscador y no admite reservas.</p>
       </div>
       {list.map((s) => (
         <div key={s.id} className="card col gap8">
@@ -228,8 +228,8 @@ export function Platform() {
       {ask && (
         <Sheet title={ask.to === 'active' ? `¿Aprobar ${ask.s.name}?` : `¿Poner en pausa ${ask.s.name}?`} onClose={() => setAsk(null)}>
           <p style={{ margin: 0 }}>{ask.to === 'active'
-            ? 'Saldrá en el buscador y sus clientas podrán reservar. A la peluquera le llega un aviso.'
-            : 'Dejará de salir en el buscador y nadie podrá reservar en ella. Sus citas no se borran. A la peluquera le llega un aviso. Se puede reactivar.'}</p>
+            ? 'Saldrá en el buscador y sus clientas podrán reservar. Al centro le llega un aviso.'
+            : 'Dejará de salir en el buscador y nadie podrá reservar en él. Sus citas no se borran. Al centro le llega un aviso. Se puede reactivar.'}</p>
           <button className="btn block" onClick={go}>{ask.to === 'active' ? 'Sí, aprobar' : 'Sí, poner en pausa'}</button>
           <button className="btn2 block" onClick={() => setAsk(null)}>No</button>
         </Sheet>

@@ -79,7 +79,7 @@ type Notice = { id: number; salon_id: string; audience: 'client' | 'salon'; clie
 
 async function deliver(n: Notice) {
   const { data: s } = await db.from('salons').select('name').eq('id', n.salon_id).maybeSingle();
-  const salon = s?.name ?? 'Tu peluquería';
+  const salon = s?.name ?? 'Tu centro';
   if (n.audience === 'salon') {
     const { data: admins } = await db.from('salon_admins').select('user_id').eq('salon_id', n.salon_id);
     return { push: await push((admins ?? []).map((a: { user_id: string }) => a.user_id), n.title, cut(n.body, 180), '/panel/avisos', 'salon') };

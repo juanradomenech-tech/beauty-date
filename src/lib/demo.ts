@@ -105,7 +105,7 @@ function seed(): Store {
     v: 4, user: null, pendingPhone: null, salons: [hg, marta, ramon],
     admins: [{ salon_id: SALON_ID, user_id: ME }, { salon_id: 'salon-marta', user_id: 'marta' }, { salon_id: 'salon-ramon', user_id: 'ramon' }],
     mine: [], services, products, promotions, favorites: [], hours, closures: [], clients, appointments: [], seq: 1,
-    notices: [{ id: 0, audience: 'client', appointment_id: null, kind: 'salon_new', title: 'Peluquería nueva por aprobar', body: 'Barbería Ramón · Muro de Alcoy · alta de Ramón (+34600000006)',
+    notices: [{ id: 0, audience: 'client', appointment_id: null, kind: 'salon_new', title: 'Centro nuevo por aprobar', body: 'Barbería Ramón · Muro de Alcoy · alta de Ramón (+34600000006)',
       read_at: null, created_at: new Date().toISOString(), user_id: ME, salon_id: 'salon-ramon' }],
   };
 
@@ -128,7 +128,7 @@ function seed(): Store {
   return st;
 }
 
-const salonOf = (st: Store, id: string) => st.salons.find((s) => s.id === id) ?? (() => { throw new Error('Peluquería no encontrada'); })();
+const salonOf = (st: Store, id: string) => st.salons.find((s) => s.id === id) ?? (() => { throw new Error('Centro no encontrado'); })();
 const localDay = (st: Store, sid: string, iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: salonOf(st, sid).timezone }).format(new Date(iso));
 const ACTIVE_USE: Status[] = ['confirmed', 'change_pending', 'done', 'no_show'];
 
@@ -258,7 +258,7 @@ export function createDemoApi(): Api {
     // ───── peluquerías ─────
     async salon(slug) {
       const s = st.salons.find((x) => x.slug === slug);
-      if (!s || !visibleSalon(s)) fail('Peluquería no encontrada');
+      if (!s || !visibleSalon(s)) fail('Centro no encontrado');
       return wait(s as Salon);
     },
     async mySalons() {
@@ -273,18 +273,18 @@ export function createDemoApi(): Api {
         .map(({ id, slug, name, kind, town, address }) => ({ id, slug, name, kind, town, address })));
     },
     async addSalon(sid) {
-      if (sal(sid).status !== 'active') fail('Esta peluquería aún no está disponible');
+      if (sal(sid).status !== 'active') fail('Este centro aún no está disponible');
       if (!st.mine.includes(sid)) st.mine.push(sid);
       save();
     },
     async removeSalon(sid) { st.mine = st.mine.filter((x) => x !== sid); save(); },
     async createSalon(n) {
       await wait(0);
-      if (!st.user?.name) fail('Dinos tu nombre antes de dar de alta tu peluquería');
-      if (n.name.trim().length < 2) fail('Escribe el nombre de la peluquería');
+      if (!st.user?.name) fail('Dinos tu nombre antes de dar de alta tu centro');
+      if (n.name.trim().length < 2) fail('Escribe el nombre del centro');
       if (n.town.trim().length < 2) fail('Escribe el pueblo o la ciudad');
-      if (n.phone.trim().length < 9) fail('Escribe el teléfono de la peluquería');
-      if (st.salons.filter((s) => s.created_by === ME).length >= 3) fail('Ya has dado de alta 3 peluquerías. Para más, escribe a Glam Date.');
+      if (n.phone.trim().length < 9) fail('Escribe el teléfono del centro');
+      if (st.salons.filter((s) => s.created_by === ME).length >= 3) fail('Ya has dado de alta 3 centros. Para más, escribe a Glam Date.');
       const base = plain(n.name.trim()).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30).replace(/-+$/, '') || 'peluqueria';
       let slug = base.length < 2 ? 'peluqueria' : base, i = 1;
       while (st.salons.some((s) => s.slug === slug)) slug = `${base}-${++i}`;
@@ -297,7 +297,7 @@ export function createDemoApi(): Api {
       plantillaDe(n.kind || 'Peluquería').forEach((t, i) => st.services.push({ id: 'svc-' + uid(), salon_id: id, name: t.name, category: t.category, minutes: t.minutes,
         price_cents: t.euros * 100, price_from: !!t.from, position: i + 1, visible: true }));
       // En la demostración, la misma persona es la administradora de Glam Date
-      st.notices.unshift({ id: st.seq++, audience: 'client', appointment_id: null, kind: 'salon_new', title: 'Peluquería nueva por aprobar',
+      st.notices.unshift({ id: st.seq++, audience: 'client', appointment_id: null, kind: 'salon_new', title: 'Centro nuevo por aprobar',
         body: `${n.name.trim()} · ${n.town.trim()} · alta de ${st.user!.name} (${st.user!.phone ?? 'sin móvil'})`, read_at: null, created_at: new Date().toISOString(), user_id: ME, salon_id: id });
       save();
       return slug;
@@ -318,8 +318,8 @@ export function createDemoApi(): Api {
       const s = sal(sid);
       if (s.status === status) return;
       s.status = status;
-      if (status === 'active') notifySalon(sid, 'salon_approved', 'Tu peluquería ya está en Glam Date', `${s.name} ya aparece en el buscador y tus clientas pueden reservar. Comparte tu enlace o tu QR desde Ajustes.`);
-      if (status === 'suspended') notifySalon(sid, 'salon_suspended', 'Tu peluquería está en pausa', `${s.name} no aparece en el buscador y las clientas no pueden reservar. Escribe a Glam Date si es un error.`);
+      if (status === 'active') notifySalon(sid, 'salon_approved', 'Tu centro ya está en Glam Date', `${s.name} ya aparece en el buscador y tus clientas pueden reservar. Comparte tu enlace o tu QR desde Ajustes.`);
+      if (status === 'suspended') notifySalon(sid, 'salon_suspended', 'Tu centro está en pausa', `${s.name} no aparece en el buscador y las clientas no pueden reservar. Escribe a Glam Date si es un error.`);
       save();
     },
 
@@ -335,7 +335,7 @@ export function createDemoApi(): Api {
     async activateSubscription(sid) {
       // En la demostración no hay Apple: se da por pagado un mes
       await wait(0);
-      if (!isAdminOf(sid)) fail('Solo la peluquera puede activar la suscripción de su peluquería');
+      if (!isAdminOf(sid)) fail('Solo quien administra el centro puede activar su suscripción');
       st.paid = { ...(st.paid ?? {}), [sid]: { until: new Date(Date.now() + 30 * 864e5).toISOString(), renews: true } };
       save();
     },
@@ -364,12 +364,12 @@ export function createDemoApi(): Api {
     async book(sid, serviceIds, start, note, products = [], code = null) {
       await wait(0);
       if (!st.user?.name) fail('Dinos tu nombre antes de reservar');
-      if (sal(sid).status !== 'active') fail('Esta peluquería aún no admite reservas');
+      if (sal(sid).status !== 'active') fail('Este centro aún no admite reservas');
       const { minutes } = totals(sid, serviceIds);
       let c = myClient(sid);
       if (!c) { c = { id: 'cli-' + uid(), salon_id: sid, user_id: ME, name: st.user!.name, phone: st.user!.phone, private_notes: '', no_shows: 0, created_at: new Date().toISOString() }; st.clients.push(c); }
       if (st.appointments.filter((a) => a.client_id === c!.id && Date.parse(a.starts_at) > Date.now() && ['confirmed', 'change_pending'].includes(a.status)).length >= 3)
-        fail('Ya tienes 3 citas pendientes. Para más, llama a la peluquería.');
+        fail('Ya tienes 3 citas pendientes. Para más, llama al centro.');
       if (!strictOk(sid, start, minutes)) fail('Ese hueco ya no está libre');
       const q = quoteFor(st, sid, serviceIds, products, start, code, c.id, null, false);
       if (q.coupon_error) fail(q.coupon_error);
@@ -382,7 +382,7 @@ export function createDemoApi(): Api {
       await wait(0);
       const a = mine(id), s = sal(a.salon_id);
       if (!['confirmed', 'change_pending'].includes(a.status)) fail('Esta cita ya no se puede cambiar');
-      if (a.status === 'confirmed' && Date.parse(a.starts_at) < Date.now() + s.cancel_hours * 3600000) fail(`Faltan menos de ${s.cancel_hours} h: para cambiarla, llama a la peluquería`);
+      if (a.status === 'confirmed' && Date.parse(a.starts_at) < Date.now() + s.cancel_hours * 3600000) fail(`Faltan menos de ${s.cancel_hours} h: para cambiarla, llama al centro`);
       const { minutes } = totals(a.salon_id, serviceIds);
       if (!strictOk(a.salon_id, start, minutes, id)) fail('Ese hueco ya no está libre');
       const cart = products ?? cartOf(a);
@@ -401,7 +401,7 @@ export function createDemoApi(): Api {
       await wait(0);
       const a = mine(id), s = sal(a.salon_id);
       if (!['confirmed', 'change_pending'].includes(a.status)) fail('Esta cita ya no se puede cancelar');
-      if (a.status === 'confirmed' && Date.parse(a.starts_at) < Date.now() + s.cancel_hours * 3600000) fail(`Faltan menos de ${s.cancel_hours} h: para cancelarla, llama a la peluquería`);
+      if (a.status === 'confirmed' && Date.parse(a.starts_at) < Date.now() + s.cancel_hours * 3600000) fail(`Faltan menos de ${s.cancel_hours} h: para cancelarla, llama al centro`);
       const was = a.status;
       a.status = 'cancelled';
       notify(a, 'salon', 'cancelled', was === 'change_pending' ? 'No acepta el cambio y cancela' : 'Cita cancelada', `${myClient(a.salon_id)!.name} · ${diaHora(a.starts_at)}`);

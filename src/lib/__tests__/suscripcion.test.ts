@@ -32,6 +32,6 @@ describe('suscripción en la demostración', () => {
     await api.activateSubscription('salon-hg', 'demo');
     const despues = await api.billing('salon-hg');
     expect(despues).toMatchObject({ state: 'paid', auto_renew: true });
-    await expect(api.activateSubscription('salon-marta', 'demo')).rejects.toThrow('Solo la peluquera');
+    await expect(api.activateSubscription('salon-marta', 'demo')).rejects.toThrow('Solo quien administra');
   });
 });
