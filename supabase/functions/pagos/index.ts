@@ -39,6 +39,54 @@ async function stripe(method: 'GET' | 'POST', path: string, body?: Record<string
   return j;
 }
 
+// API v2 de Stripe (JSON). Las cuentas de los centros se crean con Accounts v2: las cuentas nuevas de Stripe ya no dejan crearlas con /v1/accounts.
+const STRIPE_V2 = '2026-12-16.endive';
+async function stripeV2(method: 'GET' | 'POST', path: string, body?: unknown, idem?: string) {
+  if (!STRIPE_KEY) throw new Fallo('Los pagos con tarjeta aún no están configurados en Glam Date', 503);
+  const headers: Record<string, string> = { Authorization: `Bearer ${STRIPE_KEY}`, 'Stripe-Version': STRIPE_V2 };
+  if (body) headers['Content-Type'] = 'application/json';
+  if (idem) headers['Idempotency-Key'] = idem;
+  const r = await fetch(`https://api.stripe.com/v2/${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json();
+  if (!r.ok) throw new Fallo(j?.error?.message ?? `Stripe: error ${r.status}`, 502);
+  return j;
+}
+
+// Cuenta del centro (Accounts v2): cobra él (comerciante), con su panel de Stripe completo,
+// paga él las comisiones de Stripe y Stripe responde de los saldos negativos. Glam Date no cobra comisión.
+async function crearCuenta(salon: string, nombre: string, email: string | null) {
+  return await stripeV2('POST', 'core/accounts', {
+    display_name: nombre,
+    ...(email ? { contact_email: email } : {}),
+    identity: { country: 'es' },
+    dashboard: 'full',
+    defaults: { responsibilities: { fees_collector: 'stripe', losses_collector: 'stripe' } },
+    configuration: { merchant: { capabilities: { card_payments: { requested: true } } } },
+    metadata: { salon_id: salon },
+    include: ['configuration.merchant'],
+  }, `acct-v2-${salon}`);
+}
+
+// Enlace para rellenar sus datos en Stripe
+async function enlaceAlta(account: string) {
+  const urls = { refresh_url: `${WEB_URL}?stripe=reintentar#/panel/ajustes`, return_url: `${WEB_URL}?stripe=vuelta#/panel/ajustes` };
+  try {
+    return await stripeV2('POST', 'core/account_links', { account, use_case: { type: 'account_onboarding', account_onboarding: { configurations: ['merchant'], ...urls } } });
+  } catch (e) {
+    // Por si esta versión de la API no admite «configurations» en el enlace
+    if (!/configurations/i.test((e as Error).message)) throw e;
+    return await stripeV2('POST', 'core/account_links', { account, use_case: { type: 'account_onboarding', account_onboarding: urls } });
+  }
+}
+
+// ¿Puede cobrar ya? (Accounts v2: la capacidad card_payments de la configuración de comerciante)
+async function estadoCuenta(account: string) {
+  const a = await stripeV2('GET', `core/accounts/${account}?include=configuration.merchant&include=requirements`);
+  const pagos = a?.configuration?.merchant?.capabilities?.card_payments?.status === 'active';
+  const pendientes = (a?.requirements?.entries ?? []).filter((x: { minimum_deadline?: { status?: string } }) => x?.minimum_deadline?.status === 'currently_due').length;
+  return { id: account, charges_enabled: pagos, details_submitted: pagos || pendientes === 0 };
+}
+
 // ───────── ayudas ─────────
 async function usuario(req: Request) {
   const auth = req.headers.get('Authorization') ?? '';
@@ -46,9 +94,10 @@ async function usuario(req: Request) {
   const sb = createClient(SUPABASE_URL, ANON, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
   const { data, error } = await sb.auth.getUser();
   if (error || !data.user) throw new Fallo('Inicia sesión', 401);
-  return { id: data.user.id, sb };
+  return { id: data.user.id, sb, email: data.user.email ?? null };
 }
-async function esAdmin(sb: ReturnType<typeof createClient>, salon: string) {
+// deno-lint-ignore no-explicit-any
+async function esAdmin(sb: any, salon: string) {
   const { error } = await sb.rpc('salon_payments_status', { p_salon: salon });
   if (error) throw new Fallo('Sin permiso', 403);
 }
@@ -73,20 +122,16 @@ async function citaDe(userId: string, id: string) {
 
 // ───────── acciones ─────────
 async function conectar(req: Request, salon: string) {
-  const { sb } = await usuario(req);
+  const { sb, email } = await usuario(req);
   await esAdmin(sb, salon);
   let { data: sp } = await db.from('salon_payments').select('*').eq('salon_id', salon).maybeSingle();
   if (!sp?.stripe_account_id) {
     const { data: s } = await db.from('salons').select('name').eq('id', salon).single();
-    // Cuenta estándar: el centro tiene su propio panel de Stripe, cobra a su nombre y paga sus comisiones de Stripe
-    const acct = await stripe('POST', 'accounts', { type: 'standard', country: 'ES', business_profile: { name: s?.name }, metadata: { salon_id: salon } }, { idem: `acct-${salon}` });
-    const { data } = await db.from('salon_payments').upsert({ salon_id: salon, stripe_account_id: acct.id, charges_enabled: !!acct.charges_enabled, details_submitted: !!acct.details_submitted }).select('*').single();
+    const acct = await crearCuenta(salon, s?.name ?? 'Centro', email);
+    const { data } = await db.from('salon_payments').upsert({ salon_id: salon, stripe_account_id: acct.id, charges_enabled: false, details_submitted: false }).select('*').single();
     sp = data;
   }
-  const link = await stripe('POST', 'account_links', {
-    account: sp!.stripe_account_id, type: 'account_onboarding',
-    refresh_url: `${WEB_URL}?stripe=reintentar#/panel/ajustes`, return_url: `${WEB_URL}?stripe=vuelta#/panel/ajustes`,
-  });
+  const link = await enlaceAlta(sp!.stripe_account_id);
   return { url: link.url };
 }
 
@@ -95,8 +140,7 @@ async function estado(req: Request, salon: string) {
   await esAdmin(sb, salon);
   const { data: sp } = await db.from('salon_payments').select('*').eq('salon_id', salon).maybeSingle();
   if (!sp?.stripe_account_id) return { connected: false, charges_enabled: false, details_submitted: false };
-  const acct = await stripe('GET', `accounts/${sp.stripe_account_id}`);
-  return await guardarCuenta(acct);
+  return await guardarCuenta(await estadoCuenta(sp.stripe_account_id));
 }
 
 async function pagar(req: Request, id: string) {
@@ -178,6 +222,26 @@ async function devolver(req: Request) {
   return { ok: true, hechas };
 }
 
+// Prueba de la conexión con Stripe sin sesión, con una clave de un solo uso que solo se puede apuntar desde la base de datos
+async function diagnostico(token: string, slug: string) {
+  if (!token) throw new Fallo('Sin permiso', 403);
+  const { data: t } = await db.from('pagos_diagnostico').delete().eq('token', token).gt('expires_at', new Date().toISOString()).select('token').maybeSingle();
+  if (!t) throw new Fallo('Sin permiso', 403);
+  const { data: s } = await db.from('salons').select('id,name').eq('slug', slug).single();
+  let { data: sp } = await db.from('salon_payments').select('*').eq('salon_id', s!.id).maybeSingle();
+  const pasos: string[] = [];
+  if (!sp?.stripe_account_id) {
+    const acct = await crearCuenta(s!.id, s!.name, null);
+    pasos.push(`cuenta creada ${acct.id}`);
+    ({ data: sp } = await db.from('salon_payments').upsert({ salon_id: s!.id, stripe_account_id: acct.id }).select('*').single());
+  } else pasos.push(`cuenta ya existía ${sp.stripe_account_id}`);
+  const link = await enlaceAlta(sp!.stripe_account_id);
+  pasos.push(`enlace de alta ${link?.url ? 'creado' : 'SIN url'}`);
+  const est = await guardarCuenta(await estadoCuenta(sp!.stripe_account_id));
+  pasos.push(`puede cobrar: ${est.charges_enabled}`);
+  return { ok: true, pasos };
+}
+
 async function avisoDeStripe(body: string, firma: string) {
   if (!(await firmaStripe(body, firma, STRIPE_WH, Date.now()))) throw new Fallo('Firma no válida', 400);
   const ev = JSON.parse(body);
@@ -193,7 +257,8 @@ async function avisoDeStripe(body: string, firma: string) {
       break;
     }
     case 'account.updated':
-      await guardarCuenta(o);
+      // Aviso v1 de una cuenta v2: se pregunta a Stripe su estado real
+      if (o.id) await guardarCuenta(await estadoCuenta(o.id).catch(() => ({ id: o.id, charges_enabled: !!o.charges_enabled, details_submitted: !!o.details_submitted })));
       break;
   }
   return { received: true };
@@ -213,6 +278,7 @@ Deno.serve(async (req) => {
       case 'pagar': return responder(await pagar(req, p.appointment_id));
       case 'comprobar': return responder(await comprobar(req, p.appointment_id));
       case 'devolver': return responder(await devolver(req));
+      case 'diagnostico': return responder(await diagnostico(p.token, p.slug));
       default: return responder({ error: 'Acción desconocida' }, 400);
     }
   } catch (e) {
