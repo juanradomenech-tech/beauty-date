@@ -69,7 +69,7 @@ async function crearCuenta(salon: string, nombre: string, email: string | null) 
 
 // Enlace para rellenar sus datos en Stripe
 async function enlaceAlta(account: string) {
-  const urls = { refresh_url: `${WEB_URL}?stripe=reintentar#/panel/ajustes`, return_url: `${WEB_URL}?stripe=vuelta#/panel/ajustes` };
+  const urls = { refresh_url: `${WEB_URL}?stripe=reintentar#/panel/ajustes`, return_url: `${WEB_URL}vuelta.html?stripe=vuelta` };
   try {
     return await stripeV2('POST', 'core/account_links', { account, use_case: { type: 'account_onboarding', account_onboarding: { configurations: ['merchant'], ...urls } } });
   } catch (e) {
@@ -170,7 +170,7 @@ async function pagar(req: Request, id: string) {
     line_items: [{ quantity: 1, price_data: { currency: 'eur', unit_amount: a.deposit_cents, product_data: { name: `Señal · ${a.salon.name}`, description: `Cita del ${cuando}. El resto se paga en el centro.` } } }],
     payment_intent_data: { description: `Señal · ${a.salon.name} · ${cuando}`, metadata: { appointment_id: id } },
     metadata: { appointment_id: id },
-    success_url: `${WEB_URL}?pago=${id}#/pagar/${id}`, cancel_url: `${WEB_URL}?pago=${id}#/pagar/${id}`,
+    success_url: `${WEB_URL}vuelta.html?pago=${id}`, cancel_url: `${WEB_URL}vuelta.html?pago=${id}&c=1`,
   }, { account: sp.stripe_account_id });
   await db.from('appointments').update({ stripe_session_id: session.id }).eq('id', id);
   return { url: session.url };

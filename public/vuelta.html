@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Glam Date</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;1,6..96,400&family=Jost:wght@400;500&display=swap">
+  <style>
+    html, body { margin: 0; background: #fff; color: #111; font-family: Jost, system-ui, sans-serif; }
+    main { max-width: 440px; margin: 0 auto; padding: 72px 28px 40px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+    .logo { letter-spacing: .32em; font-size: 15px; margin-bottom: 36px; }
+    .logo b { font-weight: 500; }
+    .logo span { font-weight: 400; }
+    .ey { color: #8C5A4A; letter-spacing: .22em; text-transform: uppercase; font-size: 12px; margin: 0; }
+    h1 { font-family: 'Bodoni Moda', serif; font-weight: 400; font-size: 34px; line-height: 1.08; margin: 0; }
+    h1 i { font-style: italic; }
+    p { margin: 0; font-size: 16px; line-height: 1.5; color: #4a4a4a; }
+    .caja { background: #F3EAE5; padding: 18px 20px; margin-top: 12px; width: 100%; box-sizing: border-box; }
+    a.btn { display: block; width: 100%; box-sizing: border-box; background: #111; color: #fff; text-decoration: none; padding: 16px; letter-spacing: .18em; text-transform: uppercase; font-size: 13px; margin-top: 8px; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+<main>
+  <div class="logo"><b>GLAM</b><span>DATE</span></div>
+  <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><circle cx="12" cy="12" r="10.5"/><path id="marca" d="M7.5 12.5l3 3 6-6.5"/></svg>
+  <p class="ey" id="ey">Pago recibido</p>
+  <h1 id="titulo">Tu cita está <i>confirmada</i></h1>
+  <p id="texto">Hemos recibido la señal. Te llegará también un aviso en la app.</p>
+  <div class="caja"><p><b>Vuelve a Glam Date:</b> toca la <b>✕</b> arriba a la izquierda de esta ventana.</p></div>
+  <a class="btn" id="web" href="./" hidden>Volver a Glam Date</a>
+</main>
+<script>
+  // Vuelta desde Stripe (pago de la señal o alta del centro). En la app del iPhone se abre en una ventana aparte sin sesión:
+  // aquí solo se dice qué ha pasado y cómo volver. En la web (con sesión en este navegador) se vuelve directamente a la app web.
+  var q = new URLSearchParams(location.search);
+  var pago = q.get('pago'), stripe = q.get('stripe'), cancelado = q.get('c') === '1';
+  var destino = pago ? './?pago=' + encodeURIComponent(pago) + '#/pagar/' + encodeURIComponent(pago)
+              : './?stripe=' + encodeURIComponent(stripe || 'vuelta') + '#/panel/ajustes';
+  var t = function (id, html) { document.getElementById(id).innerHTML = html; };
+  if (pago && cancelado) {
+    t('ey', 'Pago sin hacer'); t('titulo', 'No se ha cobrado <i>nada</i>');
+    t('texto', 'Tu hueco sigue guardado un rato. Puedes pagar la señal desde la app.');
+    document.getElementById('marca').setAttribute('d', 'M8.5 8.5l7 7M15.5 8.5l-7 7');
+  } else if (!pago) {
+    t('ey', 'Stripe'); t('titulo', 'Datos enviados a <i>Stripe</i>');
+    t('texto', 'En la app, en Ajustes → Señal al reservar, toca «Comprobar» para ver si ya puedes cobrar.');
+  }
+  var conSesion = false;
+  try { for (var i = 0; i < localStorage.length; i++) if (/^sb-.*-auth-token$/.test(localStorage.key(i))) conSesion = true; } catch (e) {}
+  if (conSesion) location.replace(destino);
+  else { var w = document.getElementById('web'); w.href = destino; }
+</script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { diaCorto, diaHora, diaLargo, duracion, ESTADO, euros, hora, hoy, parts, precio, SENAL, sumaDias, telefonoBonito } from '../../lib/format';
-import { abrirFuera } from '../../lib/native';
+import { abrirFuera, cerrarFuera } from '../../lib/native';
 import { useBooking, useSession } from '../../lib/session';
 import type { Appointment, Notice, Product, Promotion, Quote, Service } from '../../lib/types';
 import { conPrecio, cotizar, etiquetaDescuento, fechasPromo, noCaducada, normalizaCodigo, resumenPromo, senal } from '../../lib/precios';
@@ -667,10 +667,11 @@ export function Pay() {
   // Mientras espera el pago, se pregunta cada pocos segundos (el aviso de Stripe puede tardar)
   useEffect(() => {
     if (a?.status !== 'pending_payment') return;
-    const t = setInterval(() => { api.checkDeposit(id!).catch(() => {}).finally(load); }, 5000);
+    const t = setInterval(() => { api.checkDeposit(id!).catch(() => {}).finally(load); }, 3000);
     return () => clearInterval(t);
   }, [a?.status]); // eslint-disable-line
-  useEffect(() => { if (a && a.status !== 'pending_payment' && a.deposit_status === 'paid') nav(`/hecho/${a.id}`, { replace: true }); }, [a?.status, a?.deposit_status]); // eslint-disable-line
+  // Pagada: se cierra sola la ventana de Stripe y se ve la cita confirmada
+  useEffect(() => { if (a && a.status !== 'pending_payment' && a.deposit_status === 'paid') { cerrarFuera(); nav(`/hecho/${a.id}`, { replace: true }); } }, [a?.status, a?.deposit_status]); // eslint-disable-line
   if (!salon || !appts) return <Spinner />;
   if (!a) return <div className="pad col gap12"><p className="muted">No encontramos esta reserva.</p><Link to="/citas" className="btn block">Mis citas</Link></div>;
   const tz = salon.timezone;
