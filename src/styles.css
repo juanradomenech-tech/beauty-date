@@ -168,9 +168,17 @@ label.ey { display: block; }
 /* Fotos de producto */
 .tile { overflow: hidden; }
 /* Fotos de producto: siempre enteras (sin recortar), sobre blanco */
+/* Imagen del servicio: ilustración de la app (entera, sobre el color de la tarjeta) o foto del centro (llena la tarjeta) */
+.svcimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.svcimg.ilu { object-fit: contain; padding: 6px; box-sizing: border-box; }
 .tileimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 8%; box-sizing: border-box; background: #fff; }
 .thumb { width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .thumb img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.thumb .svcimg { position: static; object-fit: cover; }
+.thumb .svcimg.ilu { background: transparent; padding: 2px; object-fit: contain; }
+.iluGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
+.iluOpt { position: relative; height: 72px; border: 1px solid transparent; padding: 0; cursor: pointer; }
+.iluOpt.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 
 .box.invalid { border-color: var(--bad); }
 

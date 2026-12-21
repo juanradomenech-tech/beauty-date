@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { diaNum, diaSemanaCorto, hora, hoy, mesDe, parts, sumaDias, TZ } from '../lib/format';
 import { useSession } from '../lib/session';
 import { shareIcs } from '../lib/native';
+import { imagenServicio } from '../lib/ilustraciones';
 
 /** «GLAM DATE» y debajo la peluquería elegida (si se pasa onSub, tocarla abre el cambio de peluquería) */
 export function Logo({ to = '/', sub, onSub }: { to?: string; sub?: string; onSub?: () => void }) {
@@ -37,6 +38,13 @@ export function CatIcon({ cat, size = 40, stroke = 1 }: { cat: string; size?: nu
       <path d={PATHS[cat] ?? PATHS._} />
     </svg>
   );
+}
+
+/** Imagen de un servicio en su tarjeta: la ilustración de la app, la foto del centro o, si no tiene, el icono de su categoría */
+export function ServiceArt({ image, cat, size = 40 }: { image?: string | null; cat: string; size?: number }) {
+  const src = imagenServicio(image);
+  if (!src) return <CatIcon cat={cat} size={size} />;
+  return <img src={src} alt="" className={'svcimg' + (image!.startsWith('ilu:') ? ' ilu' : '')} loading="lazy" />;
 }
 
 /** Corazón para guardar en favoritos (esquina de la tarjeta) */

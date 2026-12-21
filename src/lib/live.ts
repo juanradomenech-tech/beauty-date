@@ -233,7 +233,8 @@ export function createLiveApi(url: string, key: string): Api {
       return (data as unknown as Appointment[]).map(sortServices);
     },
     async saveService(s) {
-      const row = { salon_id: s.salon_id, name: s.name, category: s.category, minutes: s.minutes, price_cents: s.price_cents, price_from: s.price_from ?? false, position: s.position ?? 0, visible: s.visible ?? true };
+      const row = { salon_id: s.salon_id, name: s.name, category: s.category, minutes: s.minutes, price_cents: s.price_cents, price_from: s.price_from ?? false, position: s.position ?? 0, visible: s.visible ?? true,
+        ...(s.image_url !== undefined ? { image_url: s.image_url } : {}) };
       const { error } = s.id ? await sb.from('services').update(row).eq('id', s.id) : await sb.from('services').insert(row);
       err(error);
     },

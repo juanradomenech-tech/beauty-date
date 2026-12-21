@@ -6,7 +6,7 @@ import { useBooking, useSession } from '../../lib/session';
 import type { Appointment, Notice, Product, Promotion, Quote, Service } from '../../lib/types';
 import { conPrecio, cotizar, etiquetaDescuento, fechasPromo, noCaducada, normalizaCodigo, resumenPromo, senal } from '../../lib/precios';
 import { SalonSwitcher } from './Salones';
-import { CatIcon, DemoBar, downloadIcs, FavButton, Icon, Logo, Sheet, SlotPicker, Spinner, Stepper, tileColor, useToast } from '../../components/ui';
+import { CatIcon, DemoBar, ServiceArt, downloadIcs, FavButton, Icon, Logo, Sheet, SlotPicker, Spinner, Stepper, tileColor, useToast } from '../../components/ui';
 
 /** «Corte mujer, Matiz + Champú ×2» */
 export const textoCita = (a: Appointment) =>
@@ -150,7 +150,7 @@ function ServiceCard({ s, on, onToggle, deal }: { s: Service; on: boolean; onTog
   return (
     <div className="col gap4">
       <div className="tile" style={{ background: tileColor(s.category) }}>
-        <CatIcon cat={s.category} />
+        <ServiceArt image={s.image_url} cat={s.category} />
         {deal && <span className="badge l">{deal}</span>}
         {on && <span className="badge">EN TU CITA</span>}
         <Fav kind="s" id={s.id} name={s.name} />

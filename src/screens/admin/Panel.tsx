@@ -8,7 +8,8 @@ import { TIPOS as TIPOS_SALON } from '../client/Salones';
 import QRCode from 'qrcode';
 import type { Appointment, Billing, CartProduct, Payments, Client, Closure, Hours, Notice, Product, PromoItem, PromoKind, Promotion, Service } from '../../lib/types';
 import { cotizar, conPrecio, fechasPromo, normalizaCodigo, resumenPromo } from '../../lib/precios';
-import { CatIcon, DemoBar, Icon, Logo, Sheet, SlotPicker, Spinner, Stepper, tileColor, useToast } from '../../components/ui';
+import { CatIcon, DemoBar, Icon, Logo, ServiceArt, Sheet, SlotPicker, Spinner, Stepper, tileColor, useToast } from '../../components/ui';
+import { ILUSTRACIONES, iluServicio } from '../../lib/ilustraciones';
 import { reducirFoto } from '../../lib/foto';
 import { textoCita } from '../client/Client';
 
@@ -715,7 +716,10 @@ export function ServicesAdmin() {
           <tbody>
             {services.map((s, i) => (
               <tr key={s.id}>
-                <td><button className="btn3" style={{ padding: 0, color: 'var(--ink)', textAlign: 'left', fontWeight: 500 }} onClick={() => setEdit(s)}>{s.name}</button></td>
+                <td><span className="row gap12" style={{ alignItems: 'center' }}>
+                  <span className="thumb" style={{ background: tileColor(s.category) }}><ServiceArt image={s.image_url} cat={s.category} size={22} /></span>
+                  <button className="btn3" style={{ padding: 0, color: 'var(--ink)', textAlign: 'left', fontWeight: 500 }} onClick={() => setEdit(s)}>{s.name}</button>
+                </span></td>
                 <td>{s.category}</td><td style={{ whiteSpace: 'nowrap' }}>{duracion(s.minutes)}</td><td style={{ whiteSpace: 'nowrap' }}>{s.price_from ? 'desde ' : ''}{euros(s.price_cents)}</td>
                 <td><button className="btn3" style={{ padding: 0 }} onClick={() => toggle(s)}>{s.visible ? 'Sí' : 'Oculto'}</button></td>
                 <td style={{ whiteSpace: 'nowrap' }}><button className="chip" style={{ minHeight: 36 }} disabled={i === 0} aria-label={`Subir ${s.name}`} onClick={() => move(s, -1)}>↑</button> <button className="chip" style={{ minHeight: 36 }} disabled={i === services.length - 1} aria-label={`Bajar ${s.name}`} onClick={() => move(s, 1)}>↓</button></td>
@@ -734,15 +738,56 @@ function ServiceSheet({ s, cats, onClose, onSaved }: { s: Partial<Service>; cats
   const toast = useToast();
   const [f, setF] = useState({ name: s.name ?? '', category: s.category ?? '', minutes: String(s.minutes ?? 30), price: s.price_cents != null ? String(s.price_cents / 100).replace('.', ',') : '', from: !!s.price_from, visible: s.visible ?? true });
   const [del, setDel] = useState(false);
+  // Imagen: undefined = automática (la ilustración que toca por nombre y categoría; solo en un servicio nuevo), null = sin imagen
+  const [img, setImg] = useState<string | null | undefined>(s.id ? (s.image_url ?? null) : undefined);
+  const [elegir, setElegir] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const shown = img === undefined ? iluServicio(f.name, f.category) : img;
+  async function pick(file: File | undefined) {
+    if (!file) return;
+    setUploading(true);
+    try { setImg(await api.uploadProductImage(salon!.id, await reducirFoto(file))); setElegir(false); }
+    catch (e) { toast((e as Error).message || 'No se ha podido subir la foto', true); }
+    finally { setUploading(false); }
+  }
   async function save() {
     const minutes = parseInt(f.minutes, 10), cents = Math.round(parseFloat(f.price.replace(',', '.')) * 100);
     if (!f.name.trim() || !f.category.trim()) return toast('Escribe el nombre y la categoría', true);
     if (!(minutes >= 5 && minutes <= 480)) return toast('La duración va de 5 a 480 min', true);
     if (!(cents >= 0)) return toast('Revisa el precio', true);
-    try { await api.saveService({ ...s, salon_id: salon!.id, name: f.name.trim(), category: f.category.trim(), minutes, price_cents: cents, price_from: f.from, visible: f.visible }); toast('Servicio guardado'); onSaved(); } catch (e) { toast((e as Error).message, true); }
+    try { await api.saveService({ ...s, salon_id: salon!.id, name: f.name.trim(), category: f.category.trim(), minutes, price_cents: cents, price_from: f.from, visible: f.visible, image_url: img }); toast('Servicio guardado'); onSaved(); } catch (e) { toast((e as Error).message, true); }
   }
   return (
     <Sheet title={s.id ? 'Editar servicio' : 'Nuevo servicio'} onClose={onClose}>
+      <p className="ey">Imagen</p>
+      <div className="row gap12" style={{ alignItems: 'center' }}>
+        <div className="tile" style={{ width: 110, height: 110, flex: 'none', background: tileColor(f.category || 'Corte') }}>
+          <ServiceArt image={shown} cat={f.category} />
+          {uploading && <span className="badge" style={{ left: 8, right: 8, textAlign: 'center' }}>SUBIENDO…</span>}
+        </div>
+        <div className="col gap8">
+          <label className="btn2 sm" style={{ cursor: uploading ? 'default' : 'pointer' }}>
+            Subir una foto
+            <input type="file" accept="image/*" disabled={uploading} style={{ display: 'none' }} onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+          </label>
+          <button type="button" className="btn3" style={{ alignSelf: 'flex-start', paddingLeft: 0, minHeight: 32 }} aria-expanded={elegir} onClick={() => setElegir(!elegir)}>{elegir ? 'Cerrar los dibujos' : 'Elegir un dibujo'}</button>
+          {shown && !uploading && <button type="button" className="btn3" style={{ alignSelf: 'flex-start', paddingLeft: 0, minHeight: 32 }} onClick={() => { setImg(null); setElegir(false); }}>Quitar imagen</button>}
+        </div>
+      </div>
+      {elegir && (
+        <div className="iluGrid" role="group" aria-label="Dibujos">
+          {ILUSTRACIONES.map((i) => {
+            const v = `ilu:${i.clave}`;
+            return (
+              <button key={i.clave} type="button" className={'iluOpt' + (shown === v ? ' on' : '')} aria-pressed={shown === v} aria-label={i.nombre}
+                style={{ background: tileColor(f.category || 'Corte') }} onClick={() => { setImg(v); setElegir(false); }}>
+                <ServiceArt image={v} cat={f.category} />
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {!s.id && img === undefined && <p className="soft small" style={{ margin: '-4px 0 0' }}>{shown ? 'Ponemos un dibujo según el nombre del servicio. Puedes cambiarlo o subir tu foto.' : 'Sube una foto o elige un dibujo (si no, saldrá un icono).'}</p>}
       <label className="ey" htmlFor="sn">Nombre</label>
       <input id="sn" className="box" value={f.name} maxLength={60} onChange={(e) => setF({ ...f, name: e.target.value })} />
       <label className="ey" htmlFor="sc">Categoría</label>

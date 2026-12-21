@@ -35,6 +35,8 @@ export type Service = {
   price_from: boolean;
   position: number;
   visible: boolean;
+  /** «ilu:<clave>» (ilustración de la app), una foto https del centro o null (icono de la categoría). Las apps antiguas no lo envían. */
+  image_url?: string | null;
 };
 
 export type Product = {

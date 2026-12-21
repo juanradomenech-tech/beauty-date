@@ -5,6 +5,7 @@ import { diaHora as diaHoraCap, hoy, instante, isoDow, sumaDias, telefonoE164 } 
 import { freeSlots, overlaps, type Busy } from './slots';
 import { cotizar, normalizaCodigo, senal } from './precios';
 import { plantillaDe } from './plantillas';
+import { iluServicio } from './ilustraciones';
 import type { Api, Appointment, Billing, Payments, CartProduct, Favorite, Client, Closure, Hours, MySalon, Notice, PlatformSalon, Product, Profile, Promotion, Quote, Salon, SalonStatus, Service, Status } from './types';
 
 type DemoAppt = Appointment & { coupon_id?: string | null };
@@ -58,7 +59,7 @@ function seed(): Store {
   const marta = newSalon({ id: 'salon-marta', slug: 'salon-marta', name: 'Salón Marta', town: 'Alcoy', address: 'C/ Mayor 3, Alcoy', phone: '965 000 000', owner_name: 'Marta', owner_phone: '+34600000005' });
   const ramon = newSalon({ id: 'salon-ramon', slug: 'barberia-ramon', name: 'Barbería Ramón', kind: 'Barbería', town: 'Muro de Alcoy', phone: '965 000 001', status: 'pending', owner_name: 'Ramón', owner_phone: '+34600000006' });
   const S = (sid: string, name: string, category: string, minutes: number, euros: number, position: number, id = 'svc-' + position): Service =>
-    ({ id, salon_id: sid, name, category, minutes, price_cents: euros * 100, price_from: false, position, visible: true });
+    ({ id, salon_id: sid, name, category, minutes, price_cents: euros * 100, price_from: false, position, visible: true, image_url: iluServicio(name, category) });
   const services = [
     S(SALON_ID, 'Corte mujer', 'Corte', 30, 18, 1), S(SALON_ID, 'Corte caballero', 'Corte', 20, 12, 2), S(SALON_ID, 'Arreglo de flequillo', 'Corte', 10, 5, 3),
     S(SALON_ID, 'Tinte de raíz', 'Color', 60, 32, 4), S(SALON_ID, 'Mechas', 'Color', 90, 55, 5), S(SALON_ID, 'Matiz', 'Color', 20, 15, 6),
@@ -180,6 +181,8 @@ export function createDemoApi(): Api {
   let st: Store;
   try { st = JSON.parse(localStorage.getItem(KEY) || 'null') as Store; } catch { st = null as unknown as Store; }
   if (!st || st.v !== 4) st = seed();
+  // Datos guardados antes de la 1.2: los servicios reciben su ilustración (como la migración 23)
+  for (const s of st.services) if (s.image_url === undefined) s.image_url = iluServicio(s.name, s.category);
   const listeners = new Set<() => void>();
   const authListeners = new Set<() => void>();
   // Varias pestañas (clienta y peluquera) comparten los datos: si otra pestaña guarda, esta los vuelve a leer
@@ -300,7 +303,7 @@ export function createDemoApi(): Api {
       for (const [d, o, c] of DEFAULT_HOURS) st.hours.push({ id: st.seq++, salon_id: id, weekday: d, opens: o, closes: c });
       // Servicios de partida según el tipo (como _plantilla_servicios en la base de datos)
       plantillaDe(n.kind || 'Peluquería').forEach((t, i) => st.services.push({ id: 'svc-' + uid(), salon_id: id, name: t.name, category: t.category, minutes: t.minutes,
-        price_cents: t.euros * 100, price_from: !!t.from, position: i + 1, visible: true }));
+        price_cents: t.euros * 100, price_from: !!t.from, position: i + 1, visible: true, image_url: iluServicio(t.name, t.category) }));
       // En la demostración, la misma persona es la administradora de Glam Date
       st.notices.unshift({ id: st.seq++, audience: 'client', appointment_id: null, kind: 'salon_new', title: 'Centro nuevo por aprobar',
         body: `${n.name.trim()} · ${n.town.trim()} · alta de ${st.user!.name} (${st.user!.phone ?? 'sin móvil'})`, read_at: null, created_at: new Date().toISOString(), user_id: ME, salon_id: id });
@@ -533,7 +536,8 @@ export function createDemoApi(): Api {
     async clientAppointments(clientId) { return wait(st.appointments.filter((a) => a.client_id === clientId).sort((a, b) => b.starts_at.localeCompare(a.starts_at))); },
     async saveService(s) {
       if (s.id) Object.assign(st.services.find((x) => x.id === s.id)!, s);
-      else st.services.push({ id: 'svc-' + uid(), name: '', category: '', minutes: 30, price_cents: 0, price_from: false, position: st.services.filter((x) => x.salon_id === s.salon_id).length + 1, visible: true, ...s } as Service);
+      else st.services.push({ id: 'svc-' + uid(), name: '', category: '', minutes: 30, price_cents: 0, price_from: false, position: st.services.filter((x) => x.salon_id === s.salon_id).length + 1, visible: true, ...s,
+        image_url: s.image_url !== undefined ? s.image_url : iluServicio(s.name ?? '', s.category ?? '') } as Service);
       save();
     },
     async deleteService(id) {
