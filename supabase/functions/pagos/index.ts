@@ -24,7 +24,16 @@ const WEB_URL = Deno.env.get('WEB_URL') ?? 'https://juanradomenech-tech.github.i
 const db = createClient(SUPABASE_URL, SERVICE, { auth: { persistSession: false } });
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const responder = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
-class Fallo extends Error { constructor(msg: string, public status = 400) { super(msg); } }
+class Fallo extends Error { constructor(msg: string, public status = 400, public detalle = msg) { super(msg); } }
+// Los mensajes de Stripe vienen en inglés: a la app solo llega uno en español (el original queda en el registro)
+function errorStripe(status: number, original: string) {
+  console.error('Stripe', status, original);
+  const texto = /activated|activate your account/i.test(original) ? 'Los pagos con tarjeta aún no están activados en Glam Date. Inténtalo más tarde.'
+    : /No such|resource_missing/i.test(original) ? 'No encontramos esa cuenta o ese pago en Stripe.'
+    : status === 429 ? 'Stripe está muy ocupado ahora mismo. Inténtalo en un minuto.'
+    : 'Stripe no ha podido hacerlo ahora. Inténtalo de nuevo en unos minutos.';
+  return new Fallo(texto, 502, original);
+}
 
 // ───────── Stripe (API REST con formularios, sin librería) ─────────
 async function stripe(method: 'GET' | 'POST', path: string, body?: Record<string, unknown>, opts: { account?: string; idem?: string } = {}) {
@@ -35,7 +44,7 @@ async function stripe(method: 'GET' | 'POST', path: string, body?: Record<string
   if (body) headers['Content-Type'] = 'application/x-www-form-urlencoded';
   const r = await fetch(`https://api.stripe.com/v1/${path}`, { method, headers, body: body ? form(body) : undefined });
   const j = await r.json();
-  if (!r.ok) throw new Fallo(j?.error?.message ?? `Stripe: error ${r.status}`, 502);
+  if (!r.ok) throw errorStripe(r.status, j?.error?.message ?? `error ${r.status}`);
   return j;
 }
 
@@ -48,7 +57,7 @@ async function stripeV2(method: 'GET' | 'POST', path: string, body?: unknown, id
   if (idem) headers['Idempotency-Key'] = idem;
   const r = await fetch(`https://api.stripe.com/v2/${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json();
-  if (!r.ok) throw new Fallo(j?.error?.message ?? `Stripe: error ${r.status}`, 502);
+  if (!r.ok) throw errorStripe(r.status, j?.error?.message ?? `error ${r.status}`);
   return j;
 }
 
@@ -74,7 +83,7 @@ async function enlaceAlta(account: string) {
     return await stripeV2('POST', 'core/account_links', { account, use_case: { type: 'account_onboarding', account_onboarding: { configurations: ['merchant'], ...urls } } });
   } catch (e) {
     // Por si esta versión de la API no admite «configurations» en el enlace
-    if (!/configurations/i.test((e as Error).message)) throw e;
+    if (!/configurations/i.test((e as Fallo).detalle ?? (e as Error).message)) throw e;
     return await stripeV2('POST', 'core/account_links', { account, use_case: { type: 'account_onboarding', account_onboarding: urls } });
   }
 }
@@ -215,7 +224,7 @@ async function devolver(req: Request) {
       hechas++;
     } catch (e) {
       const fin = r.attempts + 1 >= 6;
-      await db.from('deposit_refunds').update({ attempts: r.attempts + 1, last_error: (e as Error).message, status: fin ? 'failed' : 'pending' }).eq('id', r.id);
+      await db.from('deposit_refunds').update({ attempts: r.attempts + 1, last_error: (e as Fallo).detalle ?? (e as Error).message, status: fin ? 'failed' : 'pending' }).eq('id', r.id);
       if (fin && r.appointment_id) await db.from('appointments').update({ deposit_status: 'refund_failed' }).eq('id', r.appointment_id);
       console.error('Devolución fallida', r.payment_intent, (e as Error).message);
     }
@@ -285,6 +294,6 @@ Deno.serve(async (req) => {
   } catch (e) {
     const st = e instanceof Fallo ? e.status : 500;
     if (st >= 500) console.error(e);
-    return responder({ error: (e as Error).message }, st);
+    return responder({ error: e instanceof Fallo ? e.message : 'Algo ha fallado. Inténtalo de nuevo en unos minutos.' }, st);
   }
 });
