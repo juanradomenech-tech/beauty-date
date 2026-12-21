@@ -280,3 +280,5 @@ label.ey { display: block; }
 @media (hover: hover) { .plink:hover { text-decoration: underline; } }
 .tileimg { border: 1px solid var(--line); }
 .pdimg img { border-bottom: 1px solid var(--line); }
+.salonbanner.fuerte { background: #8C2F2F; color: #fff; }
+.salonbanner.fuerte a { color: #fff; }

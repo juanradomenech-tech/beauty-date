@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { diaCorto, diaHora, diaLargo, duracion, ESTADO, euros, hora, hoy, parts, precio, sumaDias, telefonoBonito } from '../../lib/format';
+import { diaCorto, diaHora, diaLargo, duracion, ESTADO, euros, hora, hoy, parts, precio, SENAL, sumaDias, telefonoBonito } from '../../lib/format';
+import { abrirFuera, cerrarFuera } from '../../lib/native';
 import { useBooking, useSession } from '../../lib/session';
 import type { Appointment, Notice, Product, Promotion, Quote, Service } from '../../lib/types';
-import { conPrecio, cotizar, etiquetaDescuento, fechasPromo, noCaducada, normalizaCodigo, resumenPromo } from '../../lib/precios';
+import { conPrecio, cotizar, etiquetaDescuento, fechasPromo, noCaducada, normalizaCodigo, resumenPromo, senal } from '../../lib/precios';
 import { SalonSwitcher } from './Salones';
 import { CatIcon, DemoBar, downloadIcs, FavButton, Icon, Logo, Sheet, SlotPicker, Spinner, Stepper, tileColor, useToast } from '../../components/ui';
 
@@ -23,8 +24,12 @@ function useMine() {
     setAppts(a); setNotices(n);
   }, [api, salon]);
   useEffect(() => { load(); if (!salon) return; return api.watch(salon.id, load); }, [api, salon, load]);
+  // Mientras se devuelve una señal, se vuelve a mirar cada pocos segundos (la hace el servidor con Stripe)
+  const devolviendo = (appts ?? []).some((a) => a.deposit_status === 'refund_pending');
+  useEffect(() => { if (!devolviendo) return; const t = setInterval(load, 4000); return () => clearInterval(t); }, [devolviendo, load]);
   const now = Date.now();
-  const upcoming = (appts ?? []).filter((a) => ['confirmed', 'change_pending'].includes(a.status) && Date.parse(a.starts_at) + a.minutes * 60000 > now)
+  const upcoming = (appts ?? []).filter((a) => (['confirmed', 'change_pending'].includes(a.status) || (a.status === 'pending_payment' && Date.parse(a.hold_until ?? '') > now))
+      && Date.parse(a.starts_at) + a.minutes * 60000 > now)
     .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
   return { appts, notices, upcoming, load };
 }
@@ -74,6 +79,18 @@ function ApptCard({ a, onChanged }: { a: Appointment; onChanged: () => void }) {
     setBusy(true);
     try { await fn(); toast(ok); onChanged(); } catch (e) { toast((e as Error).message, true); } finally { setBusy(false); setAsk(false); }
   }
+  if (a.status === 'pending_payment') return (
+    <div style={{ border: '1px solid var(--ink)', padding: 18 }} className="col gap8">
+      <p className="ey earth">Falta pagar la señal</p>
+      <p className="sf" style={{ fontSize: 24, lineHeight: 1.15 }}>{diaHora(a.starts_at, tz)}</p>
+      <p className="muted" style={{ margin: 0, fontSize: 14 }}>{textoCita(a)}</p>
+      <p className="small" style={{ margin: 0 }}>Te guardamos el hueco hasta las {hora(a.hold_until!, tz)}. Si no pagas la señal ({euros(a.deposit_cents ?? 0)}) antes, quedará libre.</p>
+      <div className="row" style={{ marginTop: 6 }}>
+        <Link to={`/pagar/${a.id}`} className="btn grow">Pagar {euros(a.deposit_cents ?? 0)}</Link>
+        <button className="btn2 grow" disabled={busy} onClick={() => run(() => api.cancel(a.id), 'Reserva anulada')}>Anular</button>
+      </div>
+    </div>
+  );
   return (
     <div className={pending ? '' : 'card'} style={pending ? { border: '1px solid var(--ink)', padding: 18 } : undefined}>
       <div className="col gap8">
@@ -91,13 +108,14 @@ function ApptCard({ a, onChanged }: { a: Appointment; onChanged: () => void }) {
         )}
         <p className="muted" style={{ margin: 0, fontSize: 14 }}>{textoCita(a)}</p>
         <p style={{ margin: 0, fontSize: 14, fontWeight: 500 }}>{duracion(a.minutes)} · {euros(a.price_cents)}<span className="disc" style={{ fontWeight: 400 }}>{ahorro(a)}</span></p>
+        {a.deposit_status === 'paid' && a.deposit_cents && <p className="small soft" style={{ margin: 0 }}>Señal pagada: {euros(a.deposit_cents)}.{late ? ' Si no vienes, el centro se la queda.' : ` Si cancelas hasta ${salon!.cancel_hours} h antes, te la devolvemos.`}</p>}
         {pending ? (
           <div className="row" style={{ marginTop: 6 }}>
             <button className="btn grow" disabled={busy} onClick={() => run(() => api.acceptChange(a.id), 'Cambio aceptado')}>Aceptar</button>
             <button className="btn2 grow" disabled={busy} onClick={() => setAsk(true)}>Cancelar cita</button>
           </div>
         ) : late ? (
-          <p className="small soft" style={{ margin: '6px 0 0' }}>Para cambiarla o cancelarla, llama a la peluquería{salon!.phone ? ` (${salon!.phone})` : ''}.</p>
+          <p className="small soft" style={{ margin: '6px 0 0' }}>Para cambiarla o cancelarla, llama al centro{salon!.phone ? ` (${salon!.phone})` : ''}.</p>
         ) : (
           <div className="row" style={{ marginTop: 6 }}>
             <button className="btn2 grow" onClick={() => { booking.beginReschedule(a.id, a.services.map((s) => s.service_id!).filter(Boolean), a.note, (a.products ?? []).filter((p) => p.product_id).map((p) => ({ id: p.product_id!, qty: p.qty })), a.coupon_code); nav('/servicios'); }}>Cambiar</button>
@@ -105,14 +123,14 @@ function ApptCard({ a, onChanged }: { a: Appointment; onChanged: () => void }) {
           </div>
         )}
         <button className="btn3" style={{ alignSelf: 'flex-start', paddingLeft: 0 }}
-          onClick={() => downloadIcs({ start: a.starts_at, minutes: a.minutes, title: `Peluquería ${salon!.name}`, where: salon!.address ?? salon!.name, desc: a.services.map((s) => s.name).join(', ') })}>
+          onClick={() => downloadIcs({ start: a.starts_at, minutes: a.minutes, title: `Cita en ${salon!.name}`, where: salon!.address ?? salon!.name, desc: a.services.map((s) => s.name).join(', ') })}>
           Añadir a mi calendario
         </button>
       </div>
       {ask && (
         <Sheet title="¿Cancelar la cita?" onClose={() => setAsk(false)}>
           <p style={{ margin: 0 }}>{diaHora(a.starts_at, tz)} · {textoCita(a)}</p>
-          <p className="muted small" style={{ margin: 0 }}>El hueco quedará libre para otra clienta.</p>
+          <p className="muted small" style={{ margin: 0 }}>El hueco quedará libre para otra clienta.{a.deposit_status === 'paid' && a.deposit_cents ? ` Te devolvemos la señal (${euros(a.deposit_cents)}) a tu tarjeta; suele tardar entre 5 y 10 días.` : ''}</p>
           <button className="btn danger block" disabled={busy} onClick={() => run(() => api.cancel(a.id), 'Cita cancelada')}>Sí, cancelar</button>
           <button className="btn2 block" onClick={() => setAsk(false)}>No, mantenerla</button>
         </Sheet>
@@ -341,7 +359,7 @@ export function Home() {
       <h2 className="sf pad" style={{ fontSize: 24, paddingTop: 8, paddingBottom: 12 }}>{(appts ?? []).length ? 'Lo que más reservas' : 'Nuestros servicios'}</h2>
       {!top.length && (
         <div className="pad" style={{ paddingTop: 0 }}>
-          <p className="muted" style={{ margin: 0 }}>{isAdmin ? 'Aún no has puesto servicios.' : 'Esta peluquería aún no tiene servicios para reservar.'}</p>
+          <p className="muted" style={{ margin: 0 }}>{isAdmin ? 'Aún no has puesto servicios.' : 'Este centro aún no tiene servicios para reservar.'}</p>
           {isAdmin && <Link to="/panel/servicios" className="btn2 sm" style={{ marginTop: 12 }}>Añadir mis servicios</Link>}
         </div>
       )}
@@ -467,8 +485,8 @@ function SalonPendiente() {
   return (
     <div className="salonbanner col gap8" role="status">
       <p style={{ margin: 0 }}><b>{salon.name} {pausa ? 'está en pausa' : 'está pendiente de aprobación'}</b>: todavía no admite reservas.
-        {isAdmin && !isPlatformAdmin && !pausa ? ' Te avisaremos en cuanto Glam Date la apruebe; mientras, puedes preparar tus servicios y tu horario en el panel.' : ''}</p>
-      {isPlatformAdmin && <Link to="/plataforma" className="btn2 sm" style={{ alignSelf: 'flex-start' }}>{pausa ? 'Reactivarla' : 'Aprobarla'}</Link>}
+        {isAdmin && !isPlatformAdmin && !pausa ? ' Te avisaremos en cuanto Glam Date lo apruebe; mientras, puedes preparar tus servicios y tu horario en el panel.' : ''}</p>
+      {isPlatformAdmin && <Link to="/plataforma" className="btn2 sm" style={{ alignSelf: 'flex-start' }}>{pausa ? 'Reactivarlo' : 'Aprobarlo'}</Link>}
     </div>
   );
 }
@@ -506,6 +524,8 @@ export function Summary() {
   const anyFrom = chosen.some((s) => s.price_from);
   // Mientras llega el precio del servidor, la estimación de la app
   const q = quote ?? cotizar({ services: chosen, products: conPrecio(booking.products, products), promos: promotions, day: parts(booking.start, salon.timezone).date });
+  // Señal al reservar (no al cambiar una cita: la señal ya está pagada)
+  const dep = booking.rescheduleId ? null : senal(q.total_cents, salon.deposit_pct ?? 0);
   async function applyCode() {
     const c = normalizaCodigo(typed);
     if (!c) return;
@@ -523,8 +543,10 @@ export function Summary() {
       if (id) await api.reschedule(id, booking.selected, booking.start!, booking.note, booking.products, booking.code ?? '');
       else id = await api.book(salon!.id, booking.selected, booking.start!, booking.note, booking.products, booking.code);
       const changed = !!booking.rescheduleId;
-      nav(`/hecho/${id}`, { replace: true, state: { changed } });
       booking.reset();
+      // Con señal: a pagarla (la cita espera el pago)
+      if (!changed && dep) nav(`/pagar/${id}`, { replace: true, state: { abrir: true } });
+      else nav(`/hecho/${id}`, { replace: true, state: { changed } });
     } catch (e) {
       toast((e as Error).message, true);
       if (/no está libre/.test((e as Error).message)) { booking.setStart(null); nav('/hora'); }
@@ -565,7 +587,13 @@ export function Summary() {
             <span>Total · {duracion(mins)}</span>
             <span>{q.discount_cents > 0 && <span className="strike" style={{ marginRight: 6 }}>{euros(q.subtotal_cents)}</span>}{anyFrom ? 'desde ' : ''}{euros(q.total_cents)}</span>
           </div>
-          <p className="soft" style={{ margin: 0, fontSize: 12 }}>Pagas en la peluquería{cart.length ? ' (también los productos)' : ''}.</p>
+          {dep ? (
+            <div className="nudebox col gap4" style={{ marginTop: 10 }}>
+              <div className="row between" style={{ fontWeight: 600 }}><span>Señal al reservar · {salon.deposit_pct} %</span><span>{euros(dep)}</span></div>
+              <p className="small" style={{ margin: 0 }}>La pagas ahora con tarjeta, Apple Pay o Google Pay. El resto{anyFrom ? '' : ` (${euros(q.total_cents - dep)})`}, en el centro{cart.length ? ', con los productos' : ''}.</p>
+              <p className="small soft" style={{ margin: 0 }}>Si cancelas hasta {salon.cancel_hours} h antes, o si el centro anula la cita, te la devolvemos entera. Si no vienes, el centro se la queda.</p>
+            </div>
+          ) : <p className="soft" style={{ margin: 0, fontSize: 12 }}>Pagas en el centro{cart.length ? ' (también los productos)' : ''}.</p>}
         </div>
         {!booking.code && (codeOpen ? (
           <div className="col gap8">
@@ -578,13 +606,13 @@ export function Summary() {
             {codeErr && <p className="small bad" role="alert" style={{ margin: 0 }}>{codeErr}</p>}
           </div>
         ) : <button className="btn3" style={{ alignSelf: 'flex-start', paddingLeft: 0 }} onClick={() => setCodeOpen(true)}>¿Tienes un código de descuento?</button>)}
-        <label htmlFor="nota" className="ey">Nota para la peluquera (opcional)</label>
+        <label htmlFor="nota" className="ey">Nota para el centro (opcional)</label>
         <textarea id="nota" className="box" maxLength={300} placeholder="Traigo foto de referencia…" value={booking.note} onChange={(e) => booking.setNote(e.target.value)} />
         <p className="soft small" style={{ margin: 0 }}>Puedes cambiarla o cancelarla hasta {salon.cancel_hours} h antes desde la app.</p>
       </div>
       <div className="foot" style={{ flexDirection: 'row' }}>
         <button className="btn2" onClick={() => nav('/hora')} style={{ width: 110 }}>Atrás</button>
-        <button className="btn grow" disabled={busy || salon?.status !== 'active'} onClick={confirm}>{busy ? 'Reservando…' : salon?.status !== 'active' ? 'Aún no admite reservas' : booking.rescheduleId ? 'Guardar cambio' : 'Confirmar reserva'}</button>
+        <button className="btn grow" disabled={busy || salon?.status !== 'active'} onClick={confirm}>{busy ? 'Reservando…' : salon?.status !== 'active' ? 'Aún no admite reservas' : booking.rescheduleId ? 'Guardar cambio' : dep ? `Pagar señal · ${euros(dep)}` : 'Confirmar reserva'}</button>
       </div>
     </>
   );
@@ -607,11 +635,68 @@ export function Done() {
       </div>
       <div className="pad col gap12 center" style={{ paddingTop: 24 }}>
         <p className="muted" style={{ margin: 0 }}>{textoCita(a)}<br />{duracion(a.minutes)} · {euros(a.price_cents)}<span className="disc">{ahorro(a)}</span></p>
-        {(a.products ?? []).length > 0 && <p className="soft small" style={{ margin: 0 }}>Te tendremos los productos preparados. Los pagas en la peluquería.</p>}
-        <button className="btn2 block" onClick={() => downloadIcs({ start: a.starts_at, minutes: a.minutes, title: `Peluquería ${salon.name}`, where: salon.address ?? salon.name, desc: a.services.map((s) => s.name).join(', ') })}>Añadir a mi calendario</button>
+        {a.deposit_status === 'paid' && a.deposit_cents && <p className="small" style={{ margin: 0 }}>Señal pagada: {euros(a.deposit_cents)}. El resto, en el centro.</p>}
+        {(a.products ?? []).length > 0 && <p className="soft small" style={{ margin: 0 }}>Te tendremos los productos preparados. Los pagas en el centro.</p>}
+        <button className="btn2 block" onClick={() => downloadIcs({ start: a.starts_at, minutes: a.minutes, title: `Cita en ${salon.name}`, where: salon.address ?? salon.name, desc: a.services.map((s) => s.name).join(', ') })}>Añadir a mi calendario</button>
         <Link to="/" className="btn block">Volver al inicio</Link>
       </div>
     </>
+  );
+}
+
+// ───────── Pagar la señal ─────────
+export function Pay() {
+  const { id } = useParams();
+  const { api, salon } = useSession();
+  const loc = useLocation();
+  const nav = useNavigate();
+  const toast = useToast();
+  const { appts, load } = useMine();
+  const [busy, setBusy] = useState(false);
+  const a = appts?.find((x) => x.id === id);
+  const pagar = useCallback(async () => {
+    setBusy(true);
+    try {
+      const url = await api.payDeposit(id!);
+      if (url) await abrirFuera(url, () => api.checkDeposit(id!).catch(() => {}).finally(load));
+      else await load();
+    } catch (e) { toast((e as Error).message, true); await load(); } finally { setBusy(false); }
+  }, [api, id, load, toast]);
+  // Recién reservada: a pagar directamente
+  useEffect(() => { if ((loc.state as { abrir?: boolean } | null)?.abrir) { nav('.', { replace: true, state: null }); pagar(); } }, []); // eslint-disable-line
+  // Mientras espera el pago, se pregunta cada pocos segundos (el aviso de Stripe puede tardar)
+  useEffect(() => {
+    if (a?.status !== 'pending_payment') return;
+    const t = setInterval(() => { api.checkDeposit(id!).catch(() => {}).finally(load); }, 3000);
+    return () => clearInterval(t);
+  }, [a?.status]); // eslint-disable-line
+  // Pagada: se cierra sola la ventana de Stripe y se ve la cita confirmada
+  useEffect(() => { if (a && a.status !== 'pending_payment' && a.deposit_status === 'paid') { cerrarFuera(); nav(`/hecho/${a.id}`, { replace: true }); } }, [a?.status, a?.deposit_status]); // eslint-disable-line
+  if (!salon || !appts) return <Spinner />;
+  if (!a) return <div className="pad col gap12"><p className="muted">No encontramos esta reserva.</p><Link to="/citas" className="btn block">Mis citas</Link></div>;
+  const tz = salon.timezone;
+  if (a.status !== 'pending_payment') return (
+    <div className="pad col gap16" style={{ paddingTop: 40 }}>
+      <h1 className="sf" style={{ fontSize: 30, lineHeight: 1.1 }}>Se acabó el tiempo para pagar la <i>señal</i></h1>
+      <p className="muted" style={{ margin: 0 }}>La reserva del {diaHora(a.starts_at, tz)} se ha anulado y el hueco ha quedado libre. Si llegaste a pagar, te lo devolvemos.</p>
+      <Link to="/servicios" className="btn block">Reservar otra vez</Link>
+    </div>
+  );
+  return (
+    <div className="pad col gap16" style={{ paddingTop: 32 }}>
+      <p className="ey earth">Falta un paso</p>
+      <h1 className="sf" style={{ fontSize: 32, lineHeight: 1.05 }}>Paga la señal para <i>confirmar tu cita</i></h1>
+      <div className="nudebox col gap4">
+        <p className="sf" style={{ fontSize: 22, margin: 0 }}>{diaHora(a.starts_at, tz)}</p>
+        <p className="muted small" style={{ margin: 0 }}>{textoCita(a)}</p>
+        <div className="row between" style={{ marginTop: 8, fontWeight: 600 }}><span>Señal</span><span>{euros(a.deposit_cents ?? 0)}</span></div>
+        <div className="row between small"><span>En el centro</span><span>{euros(Math.max(0, a.price_cents - (a.deposit_cents ?? 0)))}</span></div>
+      </div>
+      <p className="small" style={{ margin: 0 }}>Te guardamos el hueco hasta las {hora(a.hold_until!, tz)}. Pagas en una página segura de Stripe, con tarjeta, Apple Pay o Google Pay.</p>
+      <p className="small soft" style={{ margin: 0 }}>Si cancelas hasta {salon.cancel_hours} h antes, o si el centro anula la cita, te la devolvemos entera. Si no vienes, el centro se la queda.</p>
+      <button className="btn block" disabled={busy} onClick={pagar}>{busy ? 'Un momento…' : `Pagar ${euros(a.deposit_cents ?? 0)}`}</button>
+      <button className="btn3" style={{ alignSelf: 'center' }} disabled={busy} onClick={async () => { try { await api.cancel(a.id); toast('Reserva anulada'); nav('/', { replace: true }); } catch (e) { toast((e as Error).message, true); } }}>Anular la reserva</button>
+    </div>
   );
 }
 
@@ -635,8 +720,9 @@ export function MyAppointments() {
             <p style={{ margin: 0, fontSize: 15 }}>{diaHora(a.starts_at, salon.timezone)}</p>
             <p className="soft" style={{ margin: '3px 0 0', fontSize: 13 }}>{textoCita(a)}</p>
             {a.status === 'rejected' && a.reject_reason && <p className="small muted" style={{ margin: '3px 0 0' }}>Motivo: {a.reject_reason}</p>}
+            {a.deposit_status && a.deposit_status !== 'pending' && a.deposit_status !== 'expired' && a.deposit_cents && <p className="small muted" style={{ margin: '3px 0 0' }}>{SENAL[a.deposit_status]}: {euros(a.deposit_cents)}</p>}
           </div>
-          <span className={'tag ' + a.status}>{ESTADO[a.status]}</span>
+          <span className={'tag ' + (a.status === 'pending_payment' ? 'change_pending' : a.status)}>{a.status === 'cancelled' && a.deposit_status === 'expired' ? 'Sin pagar' : ESTADO[a.status]}</span>
         </div>
       ))}
     </div>
@@ -656,7 +742,7 @@ export function Notices() {
         <div key={n.id} className="line" style={{ flexDirection: 'column', gap: 4 }}>
           <div className="row between"><p className={'ey' + (n.kind === 'rejected' ? ' bad' : ' earth')}>{n.title}</p>{!n.read_at && <span className="tag change_pending">Nuevo</span>}</div>
           <p style={{ margin: 0, fontSize: 15 }}>{n.body}</p>
-          {n.kind === 'salon_new' && <Link to="/plataforma" className="btn2 sm" style={{ alignSelf: 'flex-start', marginTop: 4 }}>Ver peluquerías por aprobar</Link>}
+          {n.kind === 'salon_new' && <Link to="/plataforma" className="btn2 sm" style={{ alignSelf: 'flex-start', marginTop: 4 }}>Ver centros por aprobar</Link>}
           <p className="soft" style={{ margin: 0, fontSize: 12 }}>{diaHora(n.created_at, salon?.timezone)}</p>
         </div>
       ))}
@@ -680,7 +766,7 @@ export function Account() {
   return (
     <div className="pad col gap16">
       <h1 className="sf" style={{ fontSize: 32 }}>Mi cuenta</h1>
-      {isAdmin && <Link to="/panel" className="btn block">Abrir el panel de la peluquería</Link>}
+      {isAdmin && <Link to="/panel" className="btn block">Abrir el panel del centro</Link>}
       <Link to="/servicios" state={{ tab: FAV_TAB }} className="btn2 block" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}><Icon n="heart" size={18} />Mis favoritos</Link>
       <label className="ey sm soft" htmlFor="acc-n">Nombre</label>
       <input id="acc-n" className="inp" style={{ fontSize: 17 }} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
@@ -690,7 +776,7 @@ export function Account() {
       <div><p className="ey sm soft">Móvil</p><p style={{ margin: '6px 0 0', fontSize: 17 }}>{telefonoBonito(user?.phone ?? null)}</p></div>
       {salon && (
         <div className="card col gap4">
-          <p className="ey sm soft">Tu peluquería ahora</p>
+          <p className="ey sm soft">Tu centro ahora</p>
           <p className="sf" style={{ fontSize: 22, margin: 0 }}>{salon.name}</p>
           <p className="ey sm earth">{[salon.kind, salon.town].filter(Boolean).join(' · ')}</p>
           {salon.address && <p style={{ margin: 0 }}>{salon.address}</p>}
@@ -698,18 +784,18 @@ export function Account() {
         </div>
       )}
       <div className="col">
-        <p className="ey sm soft" style={{ marginBottom: 4 }}>Mis peluquerías</p>
+        <p className="ey sm soft" style={{ marginBottom: 4 }}>Mis centros</p>
         {mySalons.map((s) => (
           <div key={s.id} className="line" style={{ alignItems: 'center' }}>
             <span className="grow">{s.name}<span className="soft small" style={{ display: 'block' }}>{[s.kind, s.town].filter(Boolean).join(' · ')}{s.is_admin ? ' · tuya' : ''}</span></span>
-            {s.id === salon?.id ? <span className="tag confirmed">Elegida</span> : <Link to="/elegir" className="btn3">Cambiar</Link>}
+            {s.id === salon?.id ? <span className="tag confirmed">Elegido</span> : <Link to="/elegir" className="btn3">Cambiar</Link>}
             {!s.is_admin && s.id !== salon?.id && <button className="btn3" onClick={() => setQuitar({ id: s.id, name: s.name })}>Quitar</button>}
           </div>
         ))}
-        <Link to="/elegir" className="btn2 sm" style={{ alignSelf: 'flex-start', marginTop: 10 }}>Añadir otra peluquería</Link>
+        <Link to="/elegir" className="btn2 sm" style={{ alignSelf: 'flex-start', marginTop: 10 }}>Añadir otro centro</Link>
       </div>
-      {isPlatformAdmin && <Link to="/plataforma" className="btn2 block">Peluquerías por aprobar (Glam Date)</Link>}
-      {!mySalons.some((s) => s.is_admin) && <p className="small muted" style={{ margin: 0 }}>¿Tienes una peluquería? <Link to="/alta">Dala de alta</Link>.</p>}
+      {isPlatformAdmin && <Link to="/plataforma" className="btn2 block">Centros por aprobar (Glam Date)</Link>}
+      {!mySalons.some((s) => s.is_admin) && <p className="small muted" style={{ margin: 0 }}>¿Tienes un centro de belleza? <Link to="/alta">Dalo de alta</Link>.</p>}
       <hr className="hr" />
       <a href="https://juanradomenech.com/bd-privacidad" target="_blank" rel="noreferrer">Privacidad</a>
       <a href="https://juanradomenech.com/bd-condiciones" target="_blank" rel="noreferrer">Condiciones de uso</a>

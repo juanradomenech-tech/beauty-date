@@ -7,12 +7,12 @@ import { shareIcs } from '../lib/native';
 /** «GLAM DATE» y debajo la peluquería elegida (si se pasa onSub, tocarla abre el cambio de peluquería) */
 export function Logo({ to = '/', sub, onSub }: { to?: string; sub?: string; onSub?: () => void }) {
   const { salon } = useSession();
-  const text = sub ?? (salon ? `${salon.name} · ${salon.kind}` : 'Reserva en tu peluquería');
+  const text = sub ?? (salon ? `${salon.name} · ${salon.kind}` : 'Reserva en tu centro de belleza');
   return (
     <div className="logo">
       <Link to={to} className="logo-w" aria-label="Glam Date, inicio"><p className="w">GLAM<span>DATE</span></p></Link>
       {onSub
-        ? <button type="button" className="ey s logo-sub" onClick={onSub} aria-label={`${text}. Cambiar de peluquería`}><span className="logo-t">{text}</span><span aria-hidden>▾</span></button>
+        ? <button type="button" className="ey s logo-sub" onClick={onSub} aria-label={`${text}. Cambiar de centro`}><span className="logo-t">{text}</span><span aria-hidden>▾</span></button>
         : <p className="ey s">{text}</p>}
     </div>
   );
@@ -167,11 +167,11 @@ export async function downloadIcs(o: { start: string; minutes: number; title: st
   const esc = (t: string) => t.replace(/([,;\\])/g, '\\$1').replace(/\n/g, '\\n');
   const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Glam Date//ES', 'BEGIN:VEVENT', `UID:${f(s)}-${Math.random().toString(36).slice(2)}@glamdate`,
     `DTSTAMP:${f(new Date())}`, `DTSTART:${f(s)}`, `DTEND:${f(e)}`, `SUMMARY:${esc(o.title)}`, `LOCATION:${esc(o.where)}`, `DESCRIPTION:${esc(o.desc)}`,
-    'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', 'DESCRIPTION:Cita en la peluquería', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
-  if (await shareIcs(ics, 'cita-peluqueria.ics')) return;
+    'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', 'DESCRIPTION:Recordatorio de tu cita', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  if (await shareIcs(ics, 'cita.ics')) return;
   const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
   const a = document.createElement('a');
-  a.href = url; a.download = 'cita-peluqueria.ics'; a.click();
+  a.href = url; a.download = 'cita.ics'; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 

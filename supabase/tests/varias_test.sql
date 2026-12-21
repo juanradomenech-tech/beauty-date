@@ -13,6 +13,13 @@ select t_ok((select status = 'active' and kind = 'Peluquería' from salons where
 select t_ok((select count(*) from services s join salons x on x.id = s.salon_id where x.slug = 'hg') = 10, 'y sus servicios no cambian (no recibe los de partida)');
 select t_ok((select count(*) from _plantilla_servicios('Spa')) = 12, 'con un tipo que no está en la lista, los de peluquería');
 select t_ok((select count(*) from _plantilla_servicios('Uñas')) = 7 and (select count(*) from _plantilla_servicios('Centro de estética')) = 9, 'uñas y estética tienen los suyos');
+select t_ok((select count(*) from _plantilla_servicios('Pestañas y cejas')) = 7 and (select count(*) from _plantilla_servicios('Depilación')) = 7
+        and (select count(*) from _plantilla_servicios('Masajes y spa')) = 6 and (select count(*) from _plantilla_servicios('Maquillaje')) = 5,
+            'pestañas y cejas, depilación, masajes y spa y maquillaje tienen los suyos');
+select t_ok(not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                         where n.nspname = 'public' and p.prokind = 'f' and p.proname not in ('_plantilla_servicios', 'create_salon')
+                           and replace(pg_get_functiondef(p.oid), 'Peluquería no encontrada', '') ~ 'eluquer'),
+            'ningún mensaje dice ya «peluquería» (solo el tipo por defecto)');
 select t_as('00000000-0000-0000-0000-000000000002');
 select t_ok((select count(*) from my_salons() where slug = 'hg' and not is_admin) = 1, 'Lucía tiene H&G entre sus peluquerías (por sus citas)');
 reset role;
@@ -22,7 +29,7 @@ reset role;
 
 -- ───────── Marta da de alta su peluquería ─────────
 select t_as('00000000-0000-0000-0000-000000000005');
-select t_err($$select create_salon('', 'Peluquería', 'Alcoy', null, '965000000')$$, 'nombre de la peluquería', 'el nombre es obligatorio');
+select t_err($$select create_salon('', 'Peluquería', 'Alcoy', null, '965000000')$$, 'nombre del centro', 'el nombre es obligatorio');
 select t_err($$select create_salon('Salón Marta', 'Peluquería', '', null, '965000000')$$, 'pueblo', 'y el pueblo');
 select t_err($$select create_salon('Salón Marta', 'Peluquería', 'Alcoy', null, '')$$, 'teléfono', 'y el teléfono');
 select t_ok(create_salon('  Salón Marta ', 'Peluquería', 'Alcoy', 'C/ Mayor 3', '965 000 000') = 'salon-marta', 'Marta da de alta «Salón Marta» con el código salon-marta');
@@ -41,7 +48,7 @@ select t_ok(create_salon('Salón Marta', 'Peluquería', 'Cocentaina', null, '965
 select create_salon('Tercera', 'Barbería', 'Muro', null, '965000002');
 select t_ok((select count(*) from services where salon_id = t_salon_of('tercera') and category = 'Barba') = 3 and (select count(*) from services where salon_id = t_salon_of('tercera')) = 7,
             'una barbería recibe los servicios de barbería');
-select t_err($$select create_salon('Cuarta', 'Peluquería', 'Muro', null, '965000003')$$, '3 peluquerías', 'como mucho 3 altas por persona');
+select t_err($$select create_salon('Cuarta', 'Peluquería', 'Muro', null, '965000003')$$, '3 centros', 'como mucho 3 altas por persona');
 reset role;
 
 -- ───────── nadie más la ve mientras está pendiente ─────────
@@ -98,7 +105,7 @@ reset role;
 set role anon;
 select t_err($$select * from search_salons('marta')$$, 'permission denied', 'sin sesión no se puede usar el buscador');
 reset role;
-select t_ok((select count(*) from notifications where kind = 'salon_approved' and title = 'Tu peluquería ya está en Glam Date') = 1, 'los avisos llevan el nombre nuevo, Glam Date');
+select t_ok((select count(*) from notifications where kind = 'salon_approved' and title = 'Tu centro ya está en Glam Date') = 1, 'los avisos llevan el nombre nuevo, Glam Date, y dicen «centro»');
 select t_ok(position('Beauty Date' in pg_get_functiondef('create_salon(text,text,text,text,text)'::regprocedure)) = 0, 'y los mensajes del alta también');
 
 -- Al cerrar sesión la app lee la peluquería sin sesión: no puede dar «permission denied»

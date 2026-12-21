@@ -80,10 +80,21 @@ export const telefonoBonito = (e164: string | null) => {
 };
 
 export const ESTADO: Record<string, string> = {
+  pending_payment: 'Falta pagar la señal',
   confirmed: 'Confirmada',
   change_pending: 'Cambio pendiente',
   rejected: 'Rechazada',
   cancelled: 'Cancelada',
   done: 'Atendida',
   no_show: 'No se presentó',
+};
+
+/** Estado de la señal en palabras (para la clienta y el centro) */
+export const SENAL: Record<string, string> = {
+  pending: 'Señal sin pagar',
+  paid: 'Señal pagada',
+  expired: 'Señal sin pagar',
+  refund_pending: 'Devolviendo la señal',
+  refunded: 'Señal devuelta',
+  refund_failed: 'No se pudo devolver la señal',
 };

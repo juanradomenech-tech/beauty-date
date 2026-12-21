@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
-import { diaHora, duracion, duracionCorta, ESTADO, euros, fechaLarga, hora, hoy, instante, isoDow, parts, sumaDias, telefonoBonito, telefonoE164 } from '../../lib/format';
+import { diaHora, duracion, duracionCorta, ESTADO, euros, fechaLarga, hora, hoy, instante, isoDow, parts, SENAL, sumaDias, telefonoBonito, telefonoE164 } from '../../lib/format';
 import { salonLink, useSession } from '../../lib/session';
-import { shareLink } from '../../lib/native';
+import { abrirFuera, isNative, shareLink } from '../../lib/native';
+import { comprar, EULA, gestionar, precio, puedeComprar, restaurar } from '../../lib/compras';
 import { TIPOS as TIPOS_SALON } from '../client/Salones';
 import QRCode from 'qrcode';
-import type { Appointment, CartProduct, Client, Closure, Hours, Notice, Product, PromoItem, PromoKind, Promotion, Service } from '../../lib/types';
+import type { Appointment, Billing, CartProduct, Payments, Client, Closure, Hours, Notice, Product, PromoItem, PromoKind, Promotion, Service } from '../../lib/types';
 import { cotizar, conPrecio, fechasPromo, normalizaCodigo, resumenPromo } from '../../lib/precios';
 import { CatIcon, DemoBar, Icon, Logo, Sheet, SlotPicker, Spinner, Stepper, tileColor, useToast } from '../../components/ui';
 import { reducirFoto } from '../../lib/foto';
@@ -24,12 +25,16 @@ export function PanelLayout() {
   const loc = useLocation();
   const loadN = useCallback(() => { if (salon) api.salonNotices(salon.id).then(setNotices).catch(() => {}); }, [api, salon]);
   useEffect(() => { loadN(); if (!salon) return; return api.watch(salon.id, () => { loadN(); setTick((t) => t + 1); }); }, [api, salon, loadN]);
+  // Suscripción: aviso arriba si se acaba el periodo gratis o si ha vencido
+  const [billing, setBilling] = useState<Billing | null>(null);
+  useEffect(() => { if (salon && isAdmin) api.billing(salon.id).then(setBilling).catch(() => setBilling(null)); }, [api, salon, isAdmin, loc.pathname]);
+  const aviso = avisoSuscripcion(billing);
   if (!salon) return <Spinner />;
   if (!isAdmin) {
     return (
       <div className="app pad col gap16" style={{ paddingTop: 60 }}>
-        <h1 className="sf" style={{ fontSize: 32 }}>Panel de la peluquería</h1>
-        <p className="muted">{user ? 'Tu cuenta no tiene acceso al panel de esta peluquería. Si es la tuya y no la ves, escribe a Glam Date.' : 'Entra con tu móvil para abrir el panel.'}</p>
+        <h1 className="sf" style={{ fontSize: 32 }}>Panel del centro</h1>
+        <p className="muted">{user ? 'Tu cuenta no tiene acceso al panel de este centro. Si es el tuyo y no la ves, escribe a Glam Date.' : 'Entra con tu móvil para abrir el panel.'}</p>
         <Link to="/" className="btn">Ir a la app</Link>
       </div>
     );
@@ -65,8 +70,9 @@ export function PanelLayout() {
           <NavLink to="/panel/ajustes">Ajustes</NavLink>
         </nav>
         <main className="pmain">
-          {salon.status === 'pending' && <div className="salonbanner" role="status"><b>Tu peluquería está pendiente de aprobación.</b> Ya puedes preparar servicios, horario y productos; las clientas la verán y podrán reservar cuando Glam Date la apruebe.</div>}
-          {salon.status === 'suspended' && <div className="salonbanner" role="status"><b>Tu peluquería está en pausa.</b> No sale en el buscador y las clientas no pueden reservar. Si es un error, escribe a Glam Date.</div>}
+          {salon.status === 'pending' && <div className="salonbanner" role="status"><b>Tu centro está pendiente de aprobación.</b> Ya puedes preparar servicios, horario y productos; las clientas lo verán y podrán reservar cuando Glam Date lo apruebe.</div>}
+          {aviso && salon.status === 'active' && <div className={'salonbanner' + (aviso.fuerte ? ' fuerte' : '')} role="status">{aviso.texto} <Link to="/panel/ajustes#suscripcion">Ver mi suscripción</Link></div>}
+          {salon.status === 'suspended' && <div className="salonbanner" role="status"><b>Tu centro está en pausa.</b> No sale en el buscador y las clientas no pueden reservar. Si es un error, escribe a Glam Date.</div>}
           <Outlet context={{ openNew: (d?: string) => setNewFor(d ?? hoy(salon.timezone)), tick } satisfies PanelCtx} />
         </main>
       </div>
@@ -226,7 +232,7 @@ export function Agenda() {
                         {a.note && <span className="small soft" style={{ display: 'block', marginTop: 4 }}>«{a.note}»</span>}
                         {a.created_by === 'salon' && <span className="small soft" style={{ display: 'block', marginTop: 2 }}>Cita creada por ti</span>}
                       </span>
-                      <span className="col gap8" style={{ alignItems: 'flex-end' }}><span style={{ fontWeight: 600 }}>{euros(a.price_cents)}</span><span className={'tag ' + a.status}>{ESTADO[a.status]}</span></span>
+                      <span className="col gap8" style={{ alignItems: 'flex-end' }}><span style={{ fontWeight: 600 }}>{euros(a.price_cents)}</span>{a.deposit_cents && a.deposit_status && !['pending', 'expired'].includes(a.deposit_status) ? <span className="small earth" style={{ marginTop: -6, whiteSpace: 'nowrap', textAlign: 'right' }}>{a.deposit_status === 'paid' ? 'Señal' : SENAL[a.deposit_status]} {euros(a.deposit_cents)}{a.deposit_status === 'paid' && <span className="soft" style={{ display: 'block' }}>Queda {euros(Math.max(0, a.price_cents - a.deposit_cents))}</span>}</span> : null}<span className={'tag ' + a.status}>{ESTADO[a.status]}</span></span>
                     </button>
                   ))}
                 </div>
@@ -316,7 +322,7 @@ function Planilla({ days, list, hours, closures, tz, sel, onSel, onNew, one }: {
                     <span className="pl-t">{a.client?.name ?? 'Clienta'}</span>
                   </> : <span className="pl-t">{hora(a.starts_at, tz)} · {a.client?.name ?? 'Clienta'}</span>}
                   {h > 64 && <span className="pl-s">{textoCita(a)}</span>}
-                  {h > 96 && <span className="pl-p">{euros(a.price_cents)}{a.status === 'change_pending' ? ' · cambio pendiente' : ''}</span>}
+                  {h > 96 && <span className="pl-p">{euros(a.price_cents)}{a.deposit_status === 'paid' && a.deposit_cents ? ` · señal ${euros(a.deposit_cents)}` : ''}{a.status === 'change_pending' ? ' · cambio pendiente' : ''}</span>}
                 </button>
               );
             })}
@@ -356,6 +362,10 @@ function Detail({ a, onChanged, onDeleted }: { a: Appointment; onChanged: () => 
       {a.prev_starts_at && <p className="small muted" style={{ margin: 0 }}>Hora anterior: {diaHora(a.prev_starts_at, tz)}</p>}
       {a.note && <div className="nudebox" style={{ padding: '10px 12px', fontSize: 14 }}><b style={{ fontWeight: 600 }}>Nota de la clienta:</b> {a.note}</div>}
       {a.reject_reason && <p className="small muted" style={{ margin: 0 }}>Motivo del rechazo: {a.reject_reason}</p>}
+      {a.deposit_cents && a.deposit_status && a.deposit_status !== 'pending' && a.deposit_status !== 'expired' && (
+        <p className="small" style={{ margin: 0 }}><b style={{ fontWeight: 600 }}>{SENAL[a.deposit_status]}: {euros(a.deposit_cents)}</b>
+          {a.deposit_status === 'paid' ? ` · Queda por cobrar ${euros(Math.max(0, a.price_cents - a.deposit_cents))}.${active ? ' Si la rechazas o la eliminas, se le devuelve; si no viene, te la quedas.' : ''}` : ''}</p>
+      )}
       {!hasApp && <p className="small soft" style={{ margin: 0 }}>Esta clienta no usa la app{phone ? ': los avisos le llegan por SMS.' : ' ni tiene móvil guardado: avísala tú.'}</p>}
 
       {mode === null && (
@@ -771,7 +781,7 @@ export function ProductsAdmin() {
         <div><p className="ey">Productos</p><h1 className="sf" style={{ fontSize: 34, marginTop: 6 }}>Catálogo</h1></div>
         <button className="btn2 sm" onClick={() => setEdit({ salon_id: salon!.id, name: '', brand: '', category: cats[0] ?? 'Cuidado', description: '', in_stock: true, visible: true, position: (products[products.length - 1]?.position ?? 0) + 1 })}>+ Nuevo producto</button>
       </div>
-      <p className="muted small" style={{ margin: 0 }}>Las clientas los añaden a su cita desde «Reservar» y los pagan en la peluquería. Si se acaba uno, márcalo como agotado.</p>
+      <p className="muted small" style={{ margin: 0 }}>Las clientas los añaden a su cita desde «Reservar» y los pagan en el centro. Si se acaba uno, márcalo como agotado.</p>
       {!products.length ? <div className="card"><p className="muted" style={{ margin: 0 }}>Aún no hay productos. Crea el primero con «+ Nuevo producto».</p></div> : (
         <div className="scrollx">
           <table className="tb">
@@ -1185,16 +1195,20 @@ export function Settings() {
     </div>
   );
   async function save() {
-    if (f.name.trim().length < 1) return toast('Escribe el nombre de la peluquería', true);
-    try { await api.saveSalon(salon!.id, { ...f, name: f.name.trim() }); await reload(); toast('Ajustes guardados'); } catch (e) { toast((e as Error).message, true); }
+    if (f.name.trim().length < 1) return toast('Escribe el nombre del centro', true);
+    // La señal se guarda en su tarjeta (no se pisa con lo que había al abrir Ajustes)
+    const { deposit_pct: _d, ...resto } = f; // eslint-disable-line @typescript-eslint/no-unused-vars
+    try { await api.saveSalon(salon!.id, { ...resto, name: f.name.trim() }); await reload(); toast('Ajustes guardados'); } catch (e) { toast((e as Error).message, true); }
   }
   return (
     <>
       <div><p className="ey">Ajustes</p><h1 className="sf" style={{ fontSize: 34, marginTop: 6 }}>{salon!.name}</h1></div>
+      <Suscripcion />
+      <Senal />
       <ShareSalon />
       <div className="card col gap8">
         <p className="ey">Datos que ven las clientas</p>
-        <label className="small soft" htmlFor="a-nm">Nombre de la peluquería</label><input id="a-nm" className="box" value={f.name} maxLength={60} onChange={(e) => setF({ ...f, name: e.target.value })} />
+        <label className="small soft" htmlFor="a-nm">Nombre del centro</label><input id="a-nm" className="box" value={f.name} maxLength={60} onChange={(e) => setF({ ...f, name: e.target.value })} />
         <span className="small soft" id="a-kd">Tipo (sale debajo de «Glam Date»)</span>
         <div className="row gap8 wrap" role="group" aria-labelledby="a-kd">{[...new Set([...TIPOS_SALON, f.kind])].map((t) => (
           <button key={t} type="button" className={'chip' + (f.kind === t ? ' on' : '')} aria-pressed={f.kind === t} onClick={() => setF({ ...f, kind: t })}>{t}</button>
@@ -1224,6 +1238,130 @@ export function Settings() {
   );
 }
 
+// ───────── Suscripción de la peluquería (pago de Apple) ─────────
+const fechaCorta = (iso: string) => fechaLarga(parts(iso).date).replace(/^./, (c) => c.toLowerCase());
+/** Estado de la suscripción para el aviso de arriba del panel: null si no hay nada que avisar */
+export function avisoSuscripcion(b: Billing | null): { texto: string; fuerte: boolean } | null {
+  if (!b) return null;
+  if (b.state === 'expired') return { texto: b.enforced ? 'Tu centro no tiene suscripción: tus clientas no pueden hacer reservas nuevas.' : 'Tu periodo gratis ha terminado.', fuerte: b.enforced };
+  const dias = Math.ceil((Date.parse(b.state === 'free' ? b.free_until : b.paid_until!) - Date.now()) / 864e5);
+  if (b.state === 'free' && dias <= 14) return { texto: `Tu periodo gratis termina el ${fechaCorta(b.free_until)}. Suscríbete para seguir recibiendo reservas.`, fuerte: false };
+  if (b.state === 'paid' && b.auto_renew === false && dias <= 7) return { texto: `Tu suscripción termina el ${fechaCorta(b.paid_until!)} y no se renovará.`, fuerte: false };
+  return null;
+}
+
+function Suscripcion() {
+  const { api, salon } = useSession();
+  const toast = useToast();
+  const [b, setB] = useState<Billing | null>(null);
+  const [importe, setImporte] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const loc = useLocation();
+  const cargar = () => api.billing(salon!.id).then(setB).catch(() => setB(null));
+  useEffect(() => { cargar(); precio().then(setImporte); }, [salon!.id]); // eslint-disable-line
+  useEffect(() => { if (b && loc.hash === '#suscripcion') document.getElementById('suscripcion')?.scrollIntoView({ block: 'start' }); }, [b, loc.hash]);
+  if (!b) return null;
+  const cuota = importe ?? '14,99 €';
+  const puede = puedeComprar || api.demo;
+  async function activar(jws: string) {
+    await api.activateSubscription(salon!.id, jws);
+    await cargar();
+    toast('Suscripción activada');
+  }
+  async function suscribir() {
+    setBusy(true);
+    try { await activar(api.demo ? 'demo' : await comprar(salon!.id)); }
+    catch (e) { const m = (e as Error).message ?? ''; if (!/cancel/i.test(m)) toast(m || 'No se ha podido completar la compra', true); }
+    finally { setBusy(false); }
+  }
+  async function recuperar() {
+    setBusy(true);
+    try {
+      const jws = api.demo ? null : await restaurar(salon!.id);
+      if (!jws) toast('No hay ninguna suscripción de Glam Date en esta cuenta de Apple', true); else await activar(jws);
+    } catch (e) { toast((e as Error).message, true); } finally { setBusy(false); }
+  }
+  return (
+    <div className="card col gap8" id="suscripcion">
+      <p className="ey">Tu suscripción</p>
+      {b.state === 'free' && <p style={{ margin: 0 }}><b>Gratis hasta el {fechaCorta(b.free_until)}.</b> Después, {cuota} al mes para seguir recibiendo reservas de tus clientas.</p>}
+      {b.state === 'paid' && <p style={{ margin: 0 }}><b>Activa hasta el {fechaCorta(b.paid_until!)}.</b> {b.auto_renew ? 'Se renueva sola cada mes.' : 'No se renovará: después tus clientas no podrán hacer reservas nuevas.'}</p>}
+      {b.state === 'expired' && <p style={{ margin: 0 }}><b>{b.enforced ? 'Sin suscripción: tus clientas no pueden hacer reservas nuevas.' : 'Tu periodo gratis ha terminado.'}</b> Tus citas y tus datos siguen aquí; al suscribirte vuelve a funcionar todo.</p>}
+      {puede ? (
+        <>
+          <div className="row gap8 wrap">
+            {b.state !== 'paid' && <button className="btn sm" disabled={busy} onClick={suscribir}>{busy ? 'Un momento…' : `Suscribirme · ${cuota} al mes`}</button>}
+            {b.state === 'paid' && isNative && <button className="btn2 sm" onClick={() => gestionar().catch((e) => toast((e as Error).message, true))}>Cambiar o cancelar</button>}
+            <button className="btn3" disabled={busy} onClick={recuperar}>Restaurar compras</button>
+          </div>
+          <p className="small soft" style={{ margin: 0 }}>Glam Date para centros: suscripción mensual de {cuota}. Se cobra en tu cuenta de Apple al confirmar y se renueva cada mes, salvo que la canceles al menos 24 horas antes de que acabe el periodo, desde los ajustes de tu cuenta de Apple.{' '}
+            <a href="https://juanradomenech.com/bd-condiciones" target="_blank" rel="noreferrer">Condiciones</a> · <a href="https://juanradomenech.com/bd-privacidad" target="_blank" rel="noreferrer">Privacidad</a> · <a href={EULA} target="_blank" rel="noreferrer">Términos de uso (EULA)</a></p>
+        </>
+      ) : <p className="small muted" style={{ margin: 0 }}>La suscripción se contrata desde la app de Glam Date en el iPhone.</p>}
+    </div>
+  );
+}
+
+// ───────── Señal al reservar (Stripe) ─────────
+const PCTS = [0, 10, 20, 30, 50, 100];
+function Senal() {
+  const { api, salon, reload } = useSession();
+  const toast = useToast();
+  const [p, setP] = useState<Payments | null>(null);
+  const [busy, setBusy] = useState(false);
+  const loc = useLocation();
+  const cargar = useCallback(async (preguntar = false) => {
+    try {
+      let x = await api.payments(salon!.id);
+      // Vuelve de Stripe o aún no ha terminado: se pregunta a Stripe
+      if (preguntar || (x.connected && !x.charges_enabled)) x = { ...x, ...(await api.refreshPayments(salon!.id)) };
+      setP(x);
+    } catch { setP(null); }
+  }, [api, salon]);
+  useEffect(() => { cargar(/[?&]stripe=/.test(location.search)); }, [salon!.id]); // eslint-disable-line
+  useEffect(() => { if (p && loc.hash === '#senal') document.getElementById('senal')?.scrollIntoView({ block: 'start' }); }, [p, loc.hash]);
+  if (!p) return null;
+  const pct = salon!.deposit_pct ?? 0;
+  async function conectar() {
+    setBusy(true);
+    try {
+      const url = await api.connectPayments(salon!.id);
+      if (url) await abrirFuera(url, () => cargar(true));
+      else { await cargar(true); toast('Cuenta conectada'); }
+    } catch (e) { toast((e as Error).message, true); } finally { setBusy(false); }
+  }
+  async function poner(n: number) {
+    setBusy(true);
+    try { await api.setDeposit(salon!.id, n); await reload(); toast(n ? `Señal del ${n} % al reservar` : 'Sin señal al reservar'); }
+    catch (e) { toast((e as Error).message, true); } finally { setBusy(false); }
+  }
+  return (
+    <div className="card col gap8" id="senal">
+      <p className="ey">Señal al reservar</p>
+      <p className="small" style={{ margin: 0 }}>Para que no se pierdan horas: tus clientas pagan una parte al reservar, con tarjeta, Apple Pay o Google Pay. El dinero va a tu cuenta de Stripe; Glam Date no se lleva nada (Stripe cobra su comisión por pago, en torno al 1,5 % + 0,25 €).</p>
+      <p className="small soft" style={{ margin: 0 }}>Si la clienta cancela a tiempo ({salon!.cancel_hours} h antes) o tú rechazas o eliminas la cita, se le devuelve entera. Si no se presenta, te la quedas.</p>
+      {!p.charges_enabled ? (
+        <>
+          {p.connected && <p className="small bad" style={{ margin: 0 }}>Tu cuenta de Stripe aún no puede cobrar: termina de rellenar tus datos.</p>}
+          <div className="row gap8 wrap">
+            <button className="btn sm" disabled={busy} onClick={conectar}>{busy ? 'Un momento…' : p.connected ? 'Seguir con Stripe' : 'Conectar con Stripe'}</button>
+            {p.connected && <button className="btn3" disabled={busy} onClick={() => cargar(true)}>Comprobar</button>}
+          </div>
+          <p className="small soft" style={{ margin: 0 }}>Necesitas tus datos y una cuenta bancaria. Si ya tienes Stripe, entra con tu cuenta.</p>
+        </>
+      ) : (
+        <>
+          <span className="small soft" id="senal-pct">Cuánto pagan al reservar</span>
+          <div className="row gap8 wrap" role="group" aria-labelledby="senal-pct">
+            {PCTS.map((n) => <button key={n} type="button" disabled={busy} className={'chip' + (pct === n ? ' on' : '')} aria-pressed={pct === n} onClick={() => n !== pct && poner(n)}>{n ? `${n} %` : 'Sin señal'}</button>)}
+          </div>
+          <p className="small soft" style={{ margin: 0 }}>{pct ? `Ahora: ${pct} % del total de cada reserva.` : 'Ahora tus clientas reservan sin pagar nada.'} Los cobros y las devoluciones los ves en <a href="https://dashboard.stripe.com" target="_blank" rel="noreferrer">tu panel de Stripe</a>.</p>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Enlace y QR de la peluquería, para que las clientas la encuentren */
 function ShareSalon() {
   const { salon } = useSession();
@@ -1239,7 +1377,7 @@ function ShareSalon() {
     <div className="card col gap8">
       <p className="ey">Tu enlace y tu QR</p>
       <p className="small muted" style={{ margin: 0 }}>Compártelo por WhatsApp o pon el QR en el mostrador: quien lo abra entra directamente en {salon!.name}. También pueden buscarte en la app por tu nombre, tu pueblo o el código <b>{salon!.slug}</b>.</p>
-      {salon!.status !== 'active' && <p className="small bad" style={{ margin: 0 }}>Funcionará cuando Glam Date apruebe tu peluquería.</p>}
+      {salon!.status !== 'active' && <p className="small bad" style={{ margin: 0 }}>Funcionará cuando Glam Date apruebe tu centro.</p>}
       <p className="linkbox" style={{ margin: 0 }}>{url}</p>
       <div className="row gap8 wrap">
         <button className="btn sm" onClick={share}>Compartir enlace</button>
@@ -1291,7 +1429,7 @@ export function Stats() {
             {!topList.length && <p className="muted small" style={{ margin: 0 }}>Aún no hay citas en este periodo.</p>}
             {topList.map(([n, c]) => <div key={n} className="row between"><span>{n}</span><span className="muted">{c}</span></div>)}
           </div>
-          <p className="small soft" style={{ margin: 0 }}>La facturación es una estimación con los precios de la app (el cobro se hace en la peluquería).</p>
+          <p className="small soft" style={{ margin: 0 }}>La facturación es una estimación con los precios de la app (el cobro se hace en el centro).</p>
         </>
       )}
     </>

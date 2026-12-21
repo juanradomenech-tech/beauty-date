@@ -47,3 +47,21 @@ export async function shareLink(title: string, text: string, url: string): Promi
   } catch { return 'none'; /* cancelado */ }
   try { await navigator.clipboard.writeText(url); return 'copied'; } catch { return 'none'; }
 }
+
+/** Abre una página de pago o de Stripe. En el iPhone, dentro de la app (al cerrarla se llama a alCerrar);
+ *  en la web, en la misma pestaña (Stripe vuelve a la app con ?pago= o ?stripe=). */
+export async function abrirFuera(url: string, alCerrar?: () => void) {
+  if (!isNative) { window.location.href = url; return; }
+  const { Browser } = await import('@capacitor/browser');
+  if (alCerrar) {
+    const h = await Browser.addListener('browserFinished', () => { h.remove(); alCerrar(); });
+  }
+  await Browser.open({ url, presentationStyle: 'fullscreen' });
+}
+
+/** Cierra la página abierta con abrirFuera (en el iPhone) */
+export async function cerrarFuera() {
+  if (!isNative) return;
+  const { Browser } = await import('@capacitor/browser');
+  try { await Browser.close(); } catch { /* ya estaba cerrada */ }
+}

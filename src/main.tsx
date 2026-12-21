@@ -7,7 +7,7 @@ import './styles.css';
 import { BookingProvider, SessionProvider, useSession } from './lib/session';
 import { Spinner, ToastProvider } from './components/ui';
 import { Login, Welcome } from './screens/client/Auth';
-import { Account, ClientLayout, Done, Home, MyAppointments, Notices, ProductDetail, Services, Slots, Summary } from './screens/client/Client';
+import { Account, ClientLayout, Done, Home, MyAppointments, Notices, Pay, ProductDetail, Services, Slots, Summary } from './screens/client/Client';
 import { ChooseSalon, NewSalon, PlainLayout, Platform } from './screens/client/Salones';
 import { Agenda, Clients, PanelLayout, ProductsAdmin, PromotionsAdmin, SalonNotices, Schedule, ServicesAdmin, Settings, Stats } from './screens/admin/Panel';
 
@@ -23,6 +23,14 @@ function Gate() {
       <h1 className="sf" style={{ fontSize: 30 }}>No hemos podido cargar la app</h1>
       <p className="muted">{error}</p>
       <button className="btn" onClick={() => location.reload()}>Reintentar</button>
+    </div>
+  );
+  // Vuelta de Stripe dentro del navegador de la app del iPhone (ahí no hay sesión): solo hay que cerrarlo
+  if (!user && /[?&](pago|stripe)=/.test(location.search)) return (
+    <div className="app pad col gap16 center" style={{ paddingTop: 96 }}>
+      <p className="ey earth">Glam Date</p>
+      <h1 className="sf" style={{ fontSize: 30 }}>Listo</h1>
+      <p className="muted">Cierra esta ventana para volver a la app.</p>
     </div>
   );
   if (!user) return <Login />;
@@ -62,6 +70,7 @@ function Gate() {
         <Route path="hora" element={<Slots />} />
         <Route path="resumen" element={<Summary />} />
         <Route path="hecho/:id" element={<Done />} />
+        <Route path="pagar/:id" element={<Pay />} />
         <Route path="citas" element={<MyAppointments />} />
         <Route path="avisos" element={<Notices />} />
         <Route path="cuenta" element={<Account />} />

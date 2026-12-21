@@ -78,7 +78,7 @@ export function Welcome() {
       <header className="top"><span style={{ width: 44 }} /><Logo /><span style={{ width: 44 }} /></header>
       <form className="pad col gap16" style={{ paddingTop: 36 }} onSubmit={(e) => { e.preventDefault(); save(); }}>
         <h1 className="sf" style={{ fontSize: 36, lineHeight: 1.05 }}>¿Cómo te llamas?</h1>
-        <p className="muted" style={{ margin: 0 }}>Es lo que verá la peluquería en tu cita.</p>
+        <p className="muted" style={{ margin: 0 }}>Es lo que verá el centro en tu cita.</p>
         <label htmlFor="nom" className="ey">Tu nombre</label>
         <input id="nom" className="inp" autoComplete="given-name" placeholder="Lucía" value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={60} />
         <label htmlFor="mail" className="ey">Correo (opcional)</label>

@@ -85,7 +85,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       try { link = sessionStorage.getItem(LINK); } catch { /* nada */ }
       if (link) {
         try { s = await api.salon(link); writeStored(link); setMissing(null); } catch (e) {
-          if (!/no encontrada/i.test((e as Error).message)) throw e;
+          if (!/no encontrad[ao]/i.test((e as Error).message)) throw e;
           setMissing(link);
         }
         try { sessionStorage.removeItem(LINK); } catch { /* nada */ }
@@ -93,7 +93,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const stored = readStored();
       if (!s && stored) {
         try { s = await api.salon(stored); } catch (e) {
-          if (!/no encontrada/i.test((e as Error).message)) throw e;
+          if (!/no encontrad[ao]/i.test((e as Error).message)) throw e;
           writeStored(null); setMissing(stored);
         }
       }

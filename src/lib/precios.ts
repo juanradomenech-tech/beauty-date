@@ -147,3 +147,11 @@ export function etiquetaDescuento(kind: 's' | 'p', id: string, price: number, pr
   }
   return best ? `−${cuanto(best)}` : null;
 }
+
+/** Señal al reservar: el % del total, redondeado al céntimo; por debajo de 0,50 € (mínimo de Stripe) no se pide.
+ *  COPIA de _deposit_for (supabase/migrations/20261218000020_senal.sql). */
+export function senal(totalCents: number, pct: number): number | null {
+  if (!pct || pct <= 0) return null;
+  const c = Math.round(totalCents * pct / 100);
+  return c < 50 ? null : c;
+}
