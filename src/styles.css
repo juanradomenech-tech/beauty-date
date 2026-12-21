@@ -98,7 +98,7 @@ label.ey { display: block; }
 .nav .navIco .dot { top: -2px; right: -4px; }
 /* «Reservar»: botón negro que sobresale de la barra */
 .nav a.reservar { color: var(--ink); font-weight: 600; padding-top: 0; }
-.nav .reservarBtn { width: 56px; height: 56px; margin-top: -22px; display: flex; align-items: center; justify-content: center; background: var(--ink); color: #fff; border: 3px solid #fff; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+.nav .reservarBtn { width: 58px; height: 58px; border-radius: 50%; margin-top: -22px; display: flex; align-items: center; justify-content: center; background: var(--ink); color: #fff; border: 3px solid #fff; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
 .nav a.reservar.active .reservarBtn { background: var(--earth); }
 .hero { background: var(--nude); padding: 30px 22px 26px; display: flex; flex-direction: column; gap: 10px; }
 .tile { height: 120px; display: flex; align-items: center; justify-content: center; position: relative; }
