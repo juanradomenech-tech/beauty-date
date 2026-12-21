@@ -47,16 +47,22 @@ export function ClientLayout() {
       <header className="top">
         <span style={{ width: 44 }} />
         <Logo onSub={() => setSwitcher(true)} />
-        <Link to="/avisos" className="iconbtn" aria-label={unread ? 'Avisos (hay nuevos)' : 'Avisos'}><Icon n="bell" />{unread && <span className="dot" />}</Link>
+        {/* La clienta tiene los avisos en la barra de abajo; quien lleva el centro, aquí (su barra lleva «Panel») */}
+        {isAdmin || flow
+          ? <Link to="/avisos" className="iconbtn" aria-label={unread ? 'Avisos (hay nuevos)' : 'Avisos'}><Icon n="bell" />{unread && <span className="dot" />}</Link>
+          : <span style={{ width: 44 }} />}
       </header>
       <main className="main"><SalonPendiente /><Outlet /></main>
       {switcher && <SalonSwitcher onClose={() => setSwitcher(false)} />}
       {!flow && (
         <nav className="nav" aria-label="Menú">
           <NavLink to="/" end><Icon n="home" />Inicio</NavLink>
-          <NavLink to="/servicios"><Icon n="scissors" />Reservar</NavLink>
           <NavLink to="/citas"><Icon n="cal" />Mis citas</NavLink>
-          {isAdmin && <NavLink to="/panel"><Icon n="panel" />Panel</NavLink>}
+          {/* «Reservar», en el centro y destacado */}
+          <NavLink to="/servicios" className="reservar"><span className="reservarBtn"><Icon n="scissors" /></span>Reservar</NavLink>
+          {isAdmin
+            ? <NavLink to="/panel"><Icon n="panel" />Panel</NavLink>
+            : <NavLink to="/avisos" aria-label={unread ? 'Avisos (hay nuevos)' : 'Avisos'}><span className="navIco"><Icon n="bell" />{unread && <span className="dot" />}</span>Avisos</NavLink>}
           <NavLink to="/cuenta"><Icon n="user" />Cuenta</NavLink>
         </nav>
       )}

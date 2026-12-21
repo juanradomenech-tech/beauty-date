@@ -94,6 +94,12 @@ label.ey { display: block; }
 .nav { position: sticky; bottom: 0; z-index: 5; display: flex; border-top: 1px solid var(--line); background: #fff; padding-bottom: calc(8px + var(--safe-bottom)); }
 .nav a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px 0 4px; font: 500 10px var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--soft); text-decoration: none; }
 .nav a.active { color: var(--ink); }
+.nav .navIco { position: relative; display: inline-flex; }
+.nav .navIco .dot { top: -2px; right: -4px; }
+/* «Reservar»: botón negro que sobresale de la barra */
+.nav a.reservar { color: var(--ink); font-weight: 600; padding-top: 0; }
+.nav .reservarBtn { width: 56px; height: 56px; margin-top: -22px; display: flex; align-items: center; justify-content: center; background: var(--ink); color: #fff; border: 3px solid #fff; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+.nav a.reservar.active .reservarBtn { background: var(--earth); }
 .hero { background: var(--nude); padding: 30px 22px 26px; display: flex; flex-direction: column; gap: 10px; }
 .tile { height: 120px; display: flex; align-items: center; justify-content: center; position: relative; }
 .add { width: 100%; min-height: 44px; border: 1px solid var(--ink); border-radius: 2px; background: #fff; font: 500 12px var(--sans); letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer; }
