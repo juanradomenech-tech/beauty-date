@@ -54,11 +54,13 @@ export type Notificacion = {
 
 export const BUNDLE = 'com.juanradomenech.beautydate';
 export const PRODUCTO = 'glamdate.peluqueria.mensual';
+/** Los planes de «Glam Date para centros» (mismo grupo de suscripciones en App Store Connect) */
+export const PRODUCTOS = [PRODUCTO, 'glamdate.centros.anual'];
 
 /** Qué hacer con una transacción comprobada: hasta cuándo queda pagada y si se renueva (null = reembolsada/revocada) */
 export function aplicar(t: Transaccion, r?: Renovacion | null, tipo?: string) {
   if (t.bundleId !== BUNDLE) throw new Error('La compra no es de Glam Date');
-  if (t.productId !== PRODUCTO) throw new Error('Producto desconocido');
+  if (!PRODUCTOS.includes(t.productId)) throw new Error('Producto desconocido');
   const revocada = !!t.revocationDate || tipo === 'REFUND' || tipo === 'REVOKE';
   const hasta = revocada ? new Date(t.revocationDate ?? Date.now()) : new Date(t.expiresDate ?? 0);
   const renueva = revocada ? null : r ? r.autoRenewStatus === 1 : tipo === 'DID_CHANGE_RENEWAL_STATUS' ? null : true;

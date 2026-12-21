@@ -6,6 +6,7 @@ import { freeSlots, overlaps, type Busy } from './slots';
 import { cotizar, normalizaCodigo, senal } from './precios';
 import { plantillaDe } from './plantillas';
 import { iluServicio } from './ilustraciones';
+import { PLAN_ANUAL, PLAN_MENSUAL } from './planes';
 import type { Api, Appointment, Billing, Payments, CartProduct, Favorite, Client, Closure, Hours, MySalon, Notice, PlatformSalon, Product, Profile, Promotion, Quote, Salon, SalonStatus, Service, Status } from './types';
 
 type DemoAppt = Appointment & { coupon_id?: string | null };
@@ -29,7 +30,7 @@ type Store = {
   notices: (Notice & { user_id: string | null; salon_id: string })[];
   seq: number;
   /** Suscripción (pagada hasta) por peluquería; el periodo gratis son 3 meses desde el alta */
-  paid?: Record<string, { until: string; renews: boolean }>;
+  paid?: Record<string, { until: string; renews: boolean; product?: string }>;
   /** Cobro con tarjeta (Stripe) por centro: en la demostración queda conectado al momento */
   stripe?: Record<string, boolean>;
 };
@@ -338,13 +339,15 @@ export function createDemoApi(): Api {
       const p = st.paid?.[sid];
       const now = new Date().toISOString();
       return wait<Billing>({ state: p && p.until > now ? 'paid' : free > now ? 'free' : 'expired', free_until: free, paid_until: p?.until ?? null,
-        auto_renew: p ? p.renews : null, environment: p ? 'Sandbox' : null, enforced: false });
+        auto_renew: p ? p.renews : null, environment: p ? 'Sandbox' : null, enforced: false, product_id: p?.product ?? null });
     },
-    async activateSubscription(sid) {
-      // En la demostración no hay Apple: se da por pagado un mes
+    async activateSubscription(sid, jws) {
+      // En la demostración no hay Apple: «demo:<producto>» da por pagado un mes o un año
       await wait(0);
       if (!isAdminOf(sid)) fail('Solo quien administra el centro puede activar su suscripción');
-      st.paid = { ...(st.paid ?? {}), [sid]: { until: new Date(Date.now() + 30 * 864e5).toISOString(), renews: true } };
+      const product = jws.startsWith('demo:') ? jws.slice(5) : PLAN_MENSUAL;
+      const dias = product === PLAN_ANUAL ? 365 : 30;
+      st.paid = { ...(st.paid ?? {}), [sid]: { until: new Date(Date.now() + dias * 864e5).toISOString(), renews: true, product } };
       save();
     },
     async payments(sid) { if (!isAdminOf(sid)) fail('Sin permiso'); return wait(payInfo(sid)); },

@@ -172,6 +172,7 @@ export type PlatformSalon = Pick<Salon, 'id' | 'slug' | 'name' | 'kind' | 'town'
 export type Billing = {
   state: 'free' | 'paid' | 'expired'; free_until: string; paid_until: string | null; auto_renew: boolean | null;
   environment: string | null; /** El cobro está encendido (si no, nadie se queda sin reservas) */ enforced: boolean;
+  /** Plan pagado (glamdate.peluqueria.mensual o glamdate.centros.anual); el servidor antiguo no lo manda */ product_id?: string | null;
 };
 
 export type Profile = { id: string; name: string; email: string | null; phone: string | null };

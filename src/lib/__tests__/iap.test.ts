@@ -62,5 +62,6 @@ describe('comprobar compras de Apple', () => {
     expect(r.hasta.getTime()).toBeLessThanOrEqual(Date.now());
     expect(() => aplicar({ ...tx, bundleId: 'otra.app' })).toThrow('no es de Glam Date');
     expect(() => aplicar({ ...tx, productId: 'otro' })).toThrow('Producto desconocido');
+    expect(aplicar({ ...tx, productId: 'glamdate.centros.anual' }).renueva).toBe(true);
   });
 });

@@ -43,6 +43,13 @@ select t_ok(salon_takes_bookings(t_salon_of('hg')), 'al pagar vuelve a admitir r
 select t_as('00000000-0000-0000-0000-000000000001');
 select t_ok((salon_billing_status(t_salon_of('hg')) ->> 'state') = 'paid', 'y la peluquera la ve pagada');
 reset role;
+-- Se pasa al plan anual (mismo grupo de Apple: misma transacción original): se ve el plan y no se acorta lo pagado
+select _iap_apply(t_salon_of('hg'), null, '2000000111', 'glamdate.centros.anual', now() + interval '1 year', 'Sandbox', true);
+select t_as('00000000-0000-0000-0000-000000000001');
+select t_ok((salon_billing_status(t_salon_of('hg')) ->> 'product_id') = 'glamdate.centros.anual', 'al pasarse al plan anual, la peluquera ve el plan anual');
+reset role;
+select t_ok((select paid_until > now() + interval '11 months' from salon_billing where salon_id = t_salon_of('hg')), 'y queda pagada un año');
+update salon_billing set paid_until = now() + interval '1 month', product_id = 'glamdate.peluqueria.mensual' where salon_id = t_salon_of('hg');
 select _iap_apply(t_salon_of('hg'), null, '2000000111', 'glamdate.peluqueria.mensual', now() + interval '3 days', 'Sandbox', true);
 select t_ok((select paid_until > now() + interval '20 days' from salon_billing where salon_id = t_salon_of('hg')), 'una transacción antigua que llega tarde no acorta lo pagado');
 select t_err($$select _iap_apply(t_salon_of('hg'), '00000000-0000-0000-0000-000000000002', '2000000222', 'p', now() + interval '1 month', 'Sandbox', true)$$,

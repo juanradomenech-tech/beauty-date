@@ -3,7 +3,8 @@ import { Link, NavLink, Outlet, useLocation, useNavigate, useOutletContext, useS
 import { diaHora, duracion, duracionCorta, ESTADO, euros, fechaLarga, hora, hoy, instante, isoDow, parts, SENAL, sumaDias, telefonoBonito, telefonoE164 } from '../../lib/format';
 import { salonLink, useSession } from '../../lib/session';
 import { abrirFuera, isNative, shareLink } from '../../lib/native';
-import { comprar, EULA, gestionar, precio, puedeComprar, restaurar } from '../../lib/compras';
+import { comprar, EULA, gestionar, precios, puedeComprar, restaurar } from '../../lib/compras';
+import { PLAN_ANUAL, PLAN_MENSUAL, PLANES, periodoDe } from '../../lib/planes';
 import { TIPOS as TIPOS_SALON } from '../client/Salones';
 import QRCode from 'qrcode';
 import type { Appointment, Billing, CartProduct, Payments, Client, Closure, Hours, Notice, Product, PromoItem, PromoKind, Promotion, Service } from '../../lib/types';
@@ -1299,14 +1300,18 @@ function Suscripcion() {
   const { api, salon } = useSession();
   const toast = useToast();
   const [b, setB] = useState<Billing | null>(null);
-  const [importe, setImporte] = useState<string | null>(null);
+  const [tienda, setTienda] = useState<Record<string, string>>({});
+  const [plan, setPlan] = useState(PLAN_ANUAL);
   const [busy, setBusy] = useState(false);
   const loc = useLocation();
   const cargar = () => api.billing(salon!.id).then(setB).catch(() => setB(null));
-  useEffect(() => { cargar(); precio().then(setImporte); }, [salon!.id]); // eslint-disable-line
+  useEffect(() => { cargar(); precios().then(setTienda); }, [salon!.id]); // eslint-disable-line
   useEffect(() => { if (b && loc.hash === '#suscripcion') document.getElementById('suscripcion')?.scrollIntoView({ block: 'start' }); }, [b, loc.hash]);
   if (!b) return null;
-  const cuota = importe ?? '14,99 €';
+  // Precio de cada plan: el de la tienda de Apple si se puede leer; si no, el de España
+  const planes = PLANES.map((p) => ({ ...p, precio: tienda[p.id] ?? p.precio }));
+  const elegido = planes.find((p) => p.id === plan)!;
+  const mensual = planes.find((p) => p.id === PLAN_MENSUAL)!, anual = planes.find((p) => p.id === PLAN_ANUAL)!;
   const puede = puedeComprar || api.demo;
   async function activar(jws: string) {
     await api.activateSubscription(salon!.id, jws);
@@ -1315,7 +1320,7 @@ function Suscripcion() {
   }
   async function suscribir() {
     setBusy(true);
-    try { await activar(api.demo ? 'demo' : await comprar(salon!.id)); }
+    try { await activar(api.demo ? `demo:${plan}` : await comprar(salon!.id, plan)); }
     catch (e) { const m = (e as Error).message ?? ''; if (!/cancel/i.test(m)) toast(m || 'No se ha podido completar la compra', true); }
     finally { setBusy(false); }
   }
@@ -1326,23 +1331,37 @@ function Suscripcion() {
       if (!jws) toast('No hay ninguna suscripción de Glam Date en esta cuenta de Apple', true); else await activar(jws);
     } catch (e) { toast((e as Error).message, true); } finally { setBusy(false); }
   }
+  const periodo = periodoDe(b.product_id);
   return (
     <div className="card col gap8" id="suscripcion">
       <p className="ey">Tu suscripción</p>
-      {b.state === 'free' && <p style={{ margin: 0 }}><b>Gratis hasta el {fechaCorta(b.free_until)}.</b> Después, {cuota} al mes para seguir recibiendo reservas de tus clientas.</p>}
-      {b.state === 'paid' && <p style={{ margin: 0 }}><b>Activa hasta el {fechaCorta(b.paid_until!)}.</b> {b.auto_renew ? 'Se renueva sola cada mes.' : 'No se renovará: después tus clientas no podrán hacer reservas nuevas.'}</p>}
+      {b.state === 'free' && <p style={{ margin: 0 }}><b>Gratis hasta el {fechaCorta(b.free_until)}.</b> Después, elige el plan mensual o el anual para seguir recibiendo reservas de tus clientas.</p>}
+      {b.state === 'paid' && <p style={{ margin: 0 }}><b>Activa hasta el {fechaCorta(b.paid_until!)}.</b> {b.auto_renew ? `Plan ${periodo === 'año' ? 'anual: se renueva solo cada año' : 'mensual: se renueva solo cada mes'}.` : 'No se renovará: después tus clientas no podrán hacer reservas nuevas.'}</p>}
+      {b.state === 'paid' && periodo === 'mes' && isNative && <p className="small soft" style={{ margin: 0 }}>¿Prefieres pagar una vez al año y ahorrarte 2 meses? Pásate al plan anual en «Cambiar o cancelar».</p>}
       {b.state === 'expired' && <p style={{ margin: 0 }}><b>{b.enforced ? 'Sin suscripción: tus clientas no pueden hacer reservas nuevas.' : 'Tu periodo gratis ha terminado.'}</b> Tus citas y tus datos siguen aquí; al suscribirte vuelve a funcionar todo.</p>}
       {puede ? (
         <>
+          {b.state !== 'paid' && (
+            <div className="planes" role="radiogroup" aria-label="Plan">
+              {planes.map((p) => (
+                <button key={p.id} type="button" role="radio" aria-checked={plan === p.id} className={'plan' + (plan === p.id ? ' on' : '')} onClick={() => setPlan(p.id)}>
+                  <span className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                    <b>{p.nombre}</b>{p.nota && <span className="tag change_pending">{p.nota}</span>}
+                  </span>
+                  <span className="planPrecio">{p.precio} <span className="small soft">al {p.periodo}</span></span>
+                </button>
+              ))}
+            </div>
+          )}
           <div className="row gap8 wrap">
-            {b.state !== 'paid' && <button className="btn sm" disabled={busy} onClick={suscribir}>{busy ? 'Un momento…' : `Suscribirme · ${cuota} al mes`}</button>}
+            {b.state !== 'paid' && <button className="btn sm" disabled={busy} onClick={suscribir}>{busy ? 'Un momento…' : `Suscribirme · ${elegido.precio} al ${elegido.periodo}`}</button>}
             {b.state === 'paid' && isNative && <button className="btn2 sm" onClick={() => gestionar().catch((e) => toast((e as Error).message, true))}>Cambiar o cancelar</button>}
             <button className="btn3" disabled={busy} onClick={recuperar}>Restaurar compras</button>
           </div>
-          <p className="small soft" style={{ margin: 0 }}>Glam Date para centros: suscripción mensual de {cuota}. Se cobra en tu cuenta de Apple al confirmar y se renueva cada mes, salvo que la canceles al menos 24 horas antes de que acabe el periodo, desde los ajustes de tu cuenta de Apple.{' '}
+          <p className="small soft" style={{ margin: 0 }}>Glam Date para centros: suscripción mensual de {mensual.precio} o anual de {anual.precio}. Se cobra en tu cuenta de Apple al confirmar y se renueva sola cada mes o cada año, según el plan, salvo que la canceles al menos 24 horas antes de que acabe el periodo, desde los ajustes de tu cuenta de Apple.{' '}
             <a href="https://juanradomenech.com/bd-condiciones" target="_blank" rel="noreferrer">Condiciones</a> · <a href="https://juanradomenech.com/bd-privacidad" target="_blank" rel="noreferrer">Privacidad</a> · <a href={EULA} target="_blank" rel="noreferrer">Términos de uso (EULA)</a></p>
         </>
-      ) : <p className="small muted" style={{ margin: 0 }}>La suscripción se contrata desde la app de Glam Date en el iPhone.</p>}
+      ) : <p className="small muted" style={{ margin: 0 }}>La suscripción (mensual o anual) se contrata desde la app de Glam Date en el iPhone.</p>}
     </div>
   );
 }

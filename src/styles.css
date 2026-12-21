@@ -176,6 +176,11 @@ label.ey { display: block; }
 .thumb img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
 .thumb .svcimg { position: static; object-fit: cover; }
 .thumb .svcimg.ilu { background: transparent; padding: 2px; object-fit: contain; }
+/* Planes de la suscripción */
+.planes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.plan { display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 12px 14px; border: 1px solid #d9cfc9; background: #fff; cursor: pointer; font: inherit; color: inherit; min-height: 44px; }
+.plan.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.planPrecio { font-size: 20px; }
 .iluGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
 .iluOpt { position: relative; height: 72px; border: 1px solid transparent; padding: 0; cursor: pointer; }
 .iluOpt.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
